@@ -1,0 +1,12 @@
+{
+  "name": "lattice-pq-fixtures",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "gen": "node gen.ts"
+  },
+  "dependencies": {
+    "@noble/hashes": "^2.4.0",
+    "@noble/post-quantum": "~0.7.1"
+  }
+}
