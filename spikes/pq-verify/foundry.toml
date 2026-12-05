@@ -1,0 +1,22 @@
+[profile.default]
+src = "src"
+out = "out"
+libs = ["lib"]
+# Mirrors upstream ETHDILITHIUM (d46aa70) compiler settings so sizes/gas match
+# theirs, except evm_version: Hedera runs Prague semantics; we target cancun.
+solc_version = "0.8.30"
+evm_version = "cancun"
+optimizer = true
+optimizer_runs = 1000000
+via_ir = true
+remappings = [
+  "forge-std/=lib/forge-std/src/",
+  "ethdilithium/=lib/ETHDILITHIUM/src/",
+  "InterfaceVerifier/=lib/ETHDILITHIUM/lib/InterfaceVerifier/src/",
+  "sstore2/=lib/ETHDILITHIUM/lib/sstore2/contracts/",
+]
+fs_permissions = [
+  { access = "read", path = "./fixtures" },
+  { access = "read", path = "./lib/ETHDILITHIUM/test/f1600_170.hex" },
+]
+gas_limit = 1000000000
