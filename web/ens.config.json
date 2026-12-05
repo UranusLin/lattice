@@ -1,7 +1,7 @@
 {
   "parentLabel": "latticefleet",
   "agentLabel": "treasurer",
-  "siteUrl": "https://lattice.45-32-56-151.sslip.io",
+  "siteUrl": "https://lattice-two-peach.vercel.app",
   "agentContext": "Lattice treasury agent on Hedera testnet. Trades HBAR within owner-set limits; larger trades need an ML-DSA approval. Every decision is a signed record on HCS (see agent-log). Project-defined records: pq-key[ml-dsa-65], agent-log, agent-registry.",
   "hedera": {
     "network": "testnet",

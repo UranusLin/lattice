@@ -5,7 +5,7 @@
   "services": [
     {
       "name": "web",
-      "endpoint": "https://lattice.45-32-56-151.sslip.io"
+      "endpoint": "https://lattice-two-peach.vercel.app"
     },
     {
       "name": "ENS",
