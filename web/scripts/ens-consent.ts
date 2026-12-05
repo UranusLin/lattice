@@ -30,13 +30,16 @@ async function main() {
     force: { type: "boolean", default: false },
   });
   if (a.help || !a.name) {
-    console.log("usage: tsx scripts/ens-consent.ts --name <agent name> [--days 365] [--out agent-consent.json] [--force] [--dry-run]");
+    console.log(
+      "usage: tsx scripts/ens-consent.ts --name <agent name> [--days 365] [--out agent-consent.json] [--force] [--dry-run]",
+    );
     process.exit(a.help ? 0 : 1);
   }
   const dryRun = a["dry-run"]!;
   const name = normalize(a.name);
   const days = Number(a.days);
-  if (!Number.isInteger(days) || days < 1 || days > 730) fail("--days must be 1..730 (ENSIP-28 allows at most two years)");
+  if (!Number.isInteger(days) || days < 1 || days > 730)
+    fail("--days must be 1..730 (ENSIP-28 allows at most two years)");
   const signer = signerFromEnv("AGENT_ECDSA_PRIVATE_KEY", dryRun);
   const account = signer.account.address;
   const node = namehash(name);
@@ -56,7 +59,9 @@ async function main() {
         now,
       });
       if (check.valid && check.expiresAt - now > BigInt(30 * DAY)) {
-        console.log(`  ${a.out} already holds a valid consent until ${new Date(Number(check.expiresAt) * 1000).toISOString()}; nothing to do (--force to re-sign).`);
+        console.log(
+          `  ${a.out} already holds a valid consent until ${new Date(Number(check.expiresAt) * 1000).toISOString()}; nothing to do (--force to re-sign).`,
+        );
         return;
       }
     }
@@ -64,9 +69,22 @@ async function main() {
 
   const expiresAt = now + BigInt(days * DAY);
   const signature = await signer.account.signTypedData!(
-    consentTypedData({ node, nameChainId: SEPOLIA_CHAIN_ID, accountChainId: ACCOUNT_CHAIN_ID, account, expiresAt }),
+    consentTypedData({
+      node,
+      nameChainId: SEPOLIA_CHAIN_ID,
+      accountChainId: ACCOUNT_CHAIN_ID,
+      account,
+      expiresAt,
+    }),
   );
-  const check = await verifyConsentProof({ node, nameChainId: SEPOLIA_CHAIN_ID, accountChainId: ACCOUNT_CHAIN_ID, account, proof: { expiresAt, signature }, now });
+  const check = await verifyConsentProof({
+    node,
+    nameChainId: SEPOLIA_CHAIN_ID,
+    accountChainId: ACCOUNT_CHAIN_ID,
+    account,
+    proof: { expiresAt, signature },
+    now,
+  });
   if (!check.valid) fail(`self-check failed: ${check.reason}`);
   const out: AgentConsent = {
     standard: "ENSIP-28",

@@ -12,7 +12,10 @@ function revertingClient(data: Hex) {
       async request({ method }) {
         if (method === "eth_call") {
           // Shape copied from a live Hashio testnet revert (2026-12-05).
-          throw Object.assign(new Error("execution reverted: CONTRACT_REVERT_EXECUTED"), { code: 3, data });
+          throw Object.assign(new Error("execution reverted: CONTRACT_REVERT_EXECUTED"), {
+            code: 3,
+            data,
+          });
         }
         if (method === "eth_chainId") return "0x128";
         throw new Error(`unexpected ${method}`);
@@ -22,7 +25,14 @@ function revertingClient(data: Hex) {
 }
 
 const VAULT = "0x00000000000000000000000000000000000000aa";
-const trade = { tokenIn: VAULT, tokenOut: VAULT, fee: 3000, amountIn: 1n, minOut: 1n, deadline: 1n } as const;
+const trade = {
+  tokenIn: VAULT,
+  tokenOut: VAULT,
+  fee: 3000,
+  amountIn: 1n,
+  minOut: 1n,
+  deadline: 1n,
+} as const;
 
 async function simulateError(data: Hex): Promise<unknown> {
   try {
@@ -45,11 +55,17 @@ describe("revertName", () => {
     expect(revertName(await simulateError(data))).toBe("OverDailyLimit");
     const cooldown = encodeErrorResult({ abi: vaultAbi, errorName: "Cooldown", args: [123n] });
     expect(revertName(await simulateError(cooldown))).toBe("Cooldown");
-    expect(revertName(await simulateError(encodeErrorResult({ abi: vaultAbi, errorName: "AgentExpired" })))).toBe("AgentExpired");
+    expect(
+      revertName(
+        await simulateError(encodeErrorResult({ abi: vaultAbi, errorName: "AgentExpired" })),
+      ),
+    ).toBe("AgentExpired");
   });
 
   it("returns Hedera status reverts (ASCII revert data) as the status name", async () => {
-    expect(revertName(await simulateError(stringToHex("INVALID_ACCOUNT_ID")))).toBe("INVALID_ACCOUNT_ID");
+    expect(revertName(await simulateError(stringToHex("INVALID_ACCOUNT_ID")))).toBe(
+      "INVALID_ACCOUNT_ID",
+    );
   });
 
   it("falls back to a short message", () => {

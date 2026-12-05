@@ -84,14 +84,20 @@ export function predictProxyAddress(args: {
   deployer: Address;
   salt: bigint;
 }): Address {
-  const outerSalt = keccak256(encodeAbiParameters([{ type: "address" }, { type: "uint256" }], [args.deployer, args.salt]));
+  const outerSalt = keccak256(
+    encodeAbiParameters([{ type: "address" }, { type: "uint256" }], [args.deployer, args.salt]),
+  );
   const initCode = concat([
     "0x3d604d80600a3d3981f3363d3d373d3d3d363d73",
     args.proxyLogic,
     "0x5af43d82803e903d91602b57fd5bf3",
     outerSalt,
   ]);
-  return getCreate2Address({ from: args.factory, salt: outerSalt, bytecodeHash: keccak256(initCode) });
+  return getCreate2Address({
+    from: args.factory,
+    salt: outerSalt,
+    bytecodeHash: keccak256(initCode),
+  });
 }
 
 /** PermissionedResolver.initialize([{owner, ALL_ROLES}], calls) */
@@ -127,7 +133,8 @@ export function splitName(name: string): SplitName {
 /** A `.eth` second-level label: one label, no dots, normalized. */
 export function ethLabel(label: string): string {
   const norm = normalize(label.endsWith(".eth") ? label.slice(0, -4) : label);
-  if (norm.length === 0 || norm.includes(".")) throw new EnsBuildError(`invalid .eth label: ${label}`);
+  if (norm.length === 0 || norm.includes("."))
+    throw new EnsBuildError(`invalid .eth label: ${label}`);
   return norm;
 }
 
@@ -148,11 +155,23 @@ export function setRecordCall(name: string, record: RecordSpec): Hex {
   const dns = dnsEncodeName(name);
   switch (record.kind) {
     case "text":
-      return encodeFunctionData({ abi: permissionedResolverAbi, functionName: "setText", args: [dns, record.key, record.value] });
+      return encodeFunctionData({
+        abi: permissionedResolverAbi,
+        functionName: "setText",
+        args: [dns, record.key, record.value],
+      });
     case "addr":
-      return encodeFunctionData({ abi: permissionedResolverAbi, functionName: "setAddress", args: [dns, record.coinType, record.value] });
+      return encodeFunctionData({
+        abi: permissionedResolverAbi,
+        functionName: "setAddress",
+        args: [dns, record.coinType, record.value],
+      });
     case "data":
-      return encodeFunctionData({ abi: permissionedResolverAbi, functionName: "setData", args: [dns, record.key, record.value] });
+      return encodeFunctionData({
+        abi: permissionedResolverAbi,
+        functionName: "setData",
+        args: [dns, record.key, record.value],
+      });
   }
 }
 
@@ -160,13 +179,27 @@ export function setRecordCall(name: string, record: RecordSpec): Hex {
  * The `setter` argument of grantSetterRoles: an encoded setter call where only the selector and the
  * argument (text/data key, coin type) matter. Name and value are left empty, as in the docs example.
  */
-export function setterFor(record: { kind: "text" | "data"; key: string } | { kind: "addr"; coinType: bigint }): Hex {
+export function setterFor(
+  record: { kind: "text" | "data"; key: string } | { kind: "addr"; coinType: bigint },
+): Hex {
   if (record.kind === "addr") {
-    return encodeFunctionData({ abi: permissionedResolverAbi, functionName: "setAddress", args: ["0x", record.coinType, "0x"] });
+    return encodeFunctionData({
+      abi: permissionedResolverAbi,
+      functionName: "setAddress",
+      args: ["0x", record.coinType, "0x"],
+    });
   }
   return record.kind === "text"
-    ? encodeFunctionData({ abi: permissionedResolverAbi, functionName: "setText", args: ["0x", record.key, ""] })
-    : encodeFunctionData({ abi: permissionedResolverAbi, functionName: "setData", args: ["0x", record.key, "0x"] });
+    ? encodeFunctionData({
+        abi: permissionedResolverAbi,
+        functionName: "setText",
+        args: ["0x", record.key, ""],
+      })
+    : encodeFunctionData({
+        abi: permissionedResolverAbi,
+        functionName: "setData",
+        args: ["0x", record.key, "0x"],
+      });
 }
 
 /** Resource id of a text/data key on the Permissioned Resolver: uint256(keccak256(bytes(key))). */
@@ -223,15 +256,32 @@ export function agentRecords(input: AgentRecordInput): RecordSpec[] {
     { kind: "text", key: AGENT_CONTEXT_RECORD, value: input.context },
     { kind: "text", key: agentEndpointKey("web"), value: input.webEndpoint },
   ];
-  if (input.mcpEndpoint) records.push({ kind: "text", key: agentEndpointKey("mcp"), value: input.mcpEndpoint });
-  records.push({ kind: "text", key: AGENT_LOG_RECORD, value: formatLogPointer(input.log.network, input.log.topicId) });
+  if (input.mcpEndpoint)
+    records.push({ kind: "text", key: agentEndpointKey("mcp"), value: input.mcpEndpoint });
+  records.push({
+    kind: "text",
+    key: AGENT_LOG_RECORD,
+    value: formatLogPointer(input.log.network, input.log.topicId),
+  });
   if (input.registration) {
     const { registry7930, agentId } = input.registration;
-    records.push({ kind: "text", key: AGENT_REGISTRY_HINT_RECORD, value: formatRegistryHint(registry7930, agentId) });
+    records.push({
+      kind: "text",
+      key: AGENT_REGISTRY_HINT_RECORD,
+      value: formatRegistryHint(registry7930, agentId),
+    });
     records.push({ kind: "text", key: agentRegistrationKey(registry7930, agentId), value: "1" });
   }
-  records.push({ kind: "data", key: accountsKey(HEDERA_TESTNET_CHAIN_ID), value: encodeAccounts([input.agentAddress]) });
-  records.push({ kind: "data", key: ACCOUNTS_CHAINS_RECORD, value: encodeAccountsChains([HEDERA_TESTNET_CHAIN_ID]) });
+  records.push({
+    kind: "data",
+    key: accountsKey(HEDERA_TESTNET_CHAIN_ID),
+    value: encodeAccounts([input.agentAddress]),
+  });
+  records.push({
+    kind: "data",
+    key: ACCOUNTS_CHAINS_RECORD,
+    value: encodeAccountsChains([HEDERA_TESTNET_CHAIN_ID]),
+  });
   if (input.consent) {
     records.push({
       kind: "data",
@@ -239,8 +289,16 @@ export function agentRecords(input: AgentRecordInput): RecordSpec[] {
       value: encodeAccountProof(input.consent.expiresAt, input.consent.signature),
     });
   }
-  records.push({ kind: "data", key: PAYMENT_PREFERENCE_RECORD, value: encodePaymentPreference(input.payment) });
-  records.push({ kind: "data", key: PQ_KEY_RECORD(input.pqKey.alg), value: bytesToHexLower(input.pqKey.publicKey) });
+  records.push({
+    kind: "data",
+    key: PAYMENT_PREFERENCE_RECORD,
+    value: encodePaymentPreference(input.payment),
+  });
+  records.push({
+    kind: "data",
+    key: PQ_KEY_RECORD(input.pqKey.alg),
+    value: bytesToHexLower(input.pqKey.publicKey),
+  });
   return records;
 }
 
@@ -254,7 +312,11 @@ function bytesToHexLower(b: Uint8Array): Hex {
  * Group setter calls into multicall batches whose estimated gas stays under `maxGas`. `gasOf(i)` is a
  * per-call estimate. A single call over the limit gets its own batch (the caller decides whether to send).
  */
-export function splitByGas(count: number, gasOf: (i: number) => bigint, maxGas: bigint): number[][] {
+export function splitByGas(
+  count: number,
+  gasOf: (i: number) => bigint,
+  maxGas: bigint,
+): number[][] {
   const batches: number[][] = [];
   let cur: number[] = [];
   let sum = BigInt(0);

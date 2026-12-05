@@ -151,7 +151,8 @@ export function expandedKeyHash(expanded: Uint8Array): Hex {
 
 /** Splits the expanded key into chunks of at most `size` bytes for MlDsaKeyStore.append (12,000 recommended). */
 export function chunk(expanded: Uint8Array, size: number): Uint8Array[] {
-  if (!Number.isInteger(size) || size <= 0) throw new Error("chunk size must be a positive integer");
+  if (!Number.isInteger(size) || size <= 0)
+    throw new Error("chunk size must be a positive integer");
   const out: Uint8Array[] = [];
   for (let off = 0; off < expanded.length; off += size) out.push(expanded.slice(off, off + size));
   return out;

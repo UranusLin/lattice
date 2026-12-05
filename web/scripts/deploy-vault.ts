@@ -12,7 +12,14 @@
  * USDC_TOKEN (optional overrides). Agent address from --agent or web/agent-public.json ({ alg, publicKey, address }).
  */
 import { existsSync, readFileSync } from "node:fs";
-import { encodeDeployData, encodeFunctionData, getAddress, isAddress, type Address, type Hex } from "viem";
+import {
+  encodeDeployData,
+  encodeFunctionData,
+  getAddress,
+  isAddress,
+  type Address,
+  type Hex,
+} from "viem";
 import {
   ADDR,
   AGENT_PUBLIC_FILE,
@@ -50,9 +57,13 @@ function agentAddress(opt: string | undefined): Address | undefined {
     return getAddress(opt);
   }
   if (!existsSync(AGENT_PUBLIC_FILE)) return undefined;
-  const raw = JSON.parse(readFileSync(AGENT_PUBLIC_FILE, "utf8")) as { address?: string; agentAddress?: string };
+  const raw = JSON.parse(readFileSync(AGENT_PUBLIC_FILE, "utf8")) as {
+    address?: string;
+    agentAddress?: string;
+  };
   const j = { address: raw.address ?? raw.agentAddress };
-  if (!j.address || !isAddress(j.address)) throw new Error(`${AGENT_PUBLIC_FILE} has no valid address`);
+  if (!j.address || !isAddress(j.address))
+    throw new Error(`${AGENT_PUBLIC_FILE} has no valid address`);
   return getAddress(j.address);
 }
 
@@ -90,13 +101,20 @@ async function main(): Promise<void> {
       ],
     });
     const g = await pub.estimateGas({ data, account: account?.address });
-    console.log(`Vault deploy (${(data.length - 2) / 2} B initcode): estimate ${g} gas = ${weibarsToHbar(g * price)} HBAR`);
-    console.log(`router ${ADDR.router} code ${await codeSize(pub, ADDR.router)} B; USDC ${ADDR.usdc} code ${await codeSize(pub, ADDR.usdc)} B`);
-    console.log(`plan: associate(USDC), fund ${fundHbar} HBAR, agent ${agent ?? "(none yet)"} gets ${agentHbar} HBAR, setAgent 7 days`);
+    console.log(
+      `Vault deploy (${(data.length - 2) / 2} B initcode): estimate ${g} gas = ${weibarsToHbar(g * price)} HBAR`,
+    );
+    console.log(
+      `router ${ADDR.router} code ${await codeSize(pub, ADDR.router)} B; USDC ${ADDR.usdc} code ${await codeSize(pub, ADDR.usdc)} B`,
+    );
+    console.log(
+      `plan: associate(USDC), fund ${fundHbar} HBAR, agent ${agent ?? "(none yet)"} gets ${agentHbar} HBAR, setAgent 7 days`,
+    );
     return;
   }
 
-  if (!adapter || !keyStore || !state.keystore?.sealed) throw new Error("run deploy-pq and deploy-keystore first");
+  if (!adapter || !keyStore || !state.keystore?.sealed)
+    throw new Error("run deploy-pq and deploy-keystore first");
   if (state.pq?.alg !== alg) throw new Error(`state stack is ${state.pq?.alg}, PQ_LEVEL is ${alg}`);
   if (!owner) throw new Error("no owner");
   const c = { pub, wallet, account } as Required<Clients>;
@@ -104,7 +122,11 @@ async function main(): Promise<void> {
   const read = <T>(functionName: string, a: readonly unknown[] = []) =>
     pub.readContract({ address: vault, abi: vaultArt.abi, functionName, args: a }) as Promise<T>;
   const call = (label: string, functionName: string, a: readonly unknown[]) =>
-    send(c, { label, to: vault, data: encodeFunctionData({ abi: vaultArt.abi, functionName, args: a }) }, rec);
+    send(
+      c,
+      { label, to: vault, data: encodeFunctionData({ abi: vaultArt.abi, functionName, args: a }) },
+      rec,
+    );
 
   // 7. vault
   let vault = state.vault?.address as Address;
@@ -124,8 +146,12 @@ async function main(): Promise<void> {
   const isOwner = (await read<Address>("owner")) === c.account.address;
 
   // 8. associate USDC
-  if (await read<boolean>("isTokenAllowed", [ADDR.usdc])) console.log("USDC already associated/allowed");
-  else if (!isOwner) console.log("SKIP associate(USDC): the deployer is not the vault owner; the owner must call it");
+  if (await read<boolean>("isTokenAllowed", [ADDR.usdc]))
+    console.log("USDC already associated/allowed");
+  else if (!isOwner)
+    console.log(
+      "SKIP associate(USDC): the deployer is not the vault owner; the owner must call it",
+    );
   else {
     await call("vault.associate(USDC)", "associate", [ADDR.usdc]);
     state.vault = { ...state.vault, associated: [ADDR.usdc] };
@@ -143,7 +169,9 @@ async function main(): Promise<void> {
   console.log(`vault balance ${weibarsToHbar(await pub.getBalance({ address: vault }))} HBAR`);
 
   if (!agent) {
-    console.log("no agent address (--agent or web/agent-public.json): stopping before agent funding and setAgent");
+    console.log(
+      "no agent address (--agent or web/agent-public.json): stopping before agent funding and setAgent",
+    );
     return;
   }
 

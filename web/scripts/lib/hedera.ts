@@ -48,7 +48,8 @@ export const ADDR = {
   usdc: (process.env.USDC_TOKEN ?? "0x0000000000000000000000000000000000001549") as Address, // USDC 0.0.5449, 6 dec
 };
 export const POOL_FEE = 3000; // HBAR/USDC V2 pool fee tier
-export const F1600_CODEHASH = "0x4afb4435879cdf8e50474c7aab2bc3a679caed432550ad6dba64f509309a817b" as Hex;
+export const F1600_CODEHASH =
+  "0x4afb4435879cdf8e50474c7aab2bc3a679caed432550ad6dba64f509309a817b" as Hex;
 export const GAS_CAP = 14_500_000n;
 export const GAS_MARGIN_PCT = 115n;
 
@@ -109,18 +110,28 @@ export function rpcUrl(): string {
 }
 
 export function publicClient(): PublicClient {
-  return createPublicClient({ chain: hederaTestnet, transport: http(rpcUrl(), { timeout: 120_000, retryCount: 2 }) });
+  return createPublicClient({
+    chain: hederaTestnet,
+    transport: http(rpcUrl(), { timeout: 120_000, retryCount: 2 }),
+  });
 }
 
 /** Wallet for the private key in env `name`. In dry-run mode the key is optional. */
-export function walletFor(name: string, optional = false): { wallet?: WalletClient; account?: Account } {
+export function walletFor(
+  name: string,
+  optional = false,
+): { wallet?: WalletClient; account?: Account } {
   const raw = process.env[name];
   if (!raw) {
     if (optional) return {};
     throw new Error(`missing env ${name}`);
   }
   const account = privateKeyToAccount((raw.startsWith("0x") ? raw : `0x${raw}`) as Hex);
-  const wallet = createWalletClient({ account, chain: hederaTestnet, transport: http(rpcUrl(), { timeout: 180_000 }) });
+  const wallet = createWalletClient({
+    account,
+    chain: hederaTestnet,
+    transport: http(rpcUrl(), { timeout: 180_000 }),
+  });
   return { wallet, account };
 }
 
@@ -137,19 +148,33 @@ export function artifact(file: string, name: string): Artifact {
     bytecode: { object: Hex };
     deployedBytecode: { object: Hex };
   };
-  return { abi: j.abi, bytecode: j.bytecode.object, deployedSize: (j.deployedBytecode.object.length - 2) / 2 };
+  return {
+    abi: j.abi,
+    bytecode: j.bytecode.object,
+    deployedSize: (j.deployedBytecode.object.length - 2) / 2,
+  };
 }
 
 /** Initcode of the Keccak-f[1600] helper: PUSH2 n, DUP1, PUSH2 0x000b, PUSH0, CODECOPY, PUSH0, RETURN, runtime. */
 export function f1600Initcode(): { initcode: Hex; runtimeSize: number } {
   const runtime = readFileSync(F1600_HEX, "utf8").trim().replace(/^0x/, "");
   const n = runtime.length / 2;
-  return { initcode: `0x61${n.toString(16).padStart(4, "0")}8061000b5f395ff3${runtime}`, runtimeSize: n };
+  return {
+    initcode: `0x61${n.toString(16).padStart(4, "0")}8061000b5f395ff3${runtime}`,
+    runtimeSize: n,
+  };
 }
 
 // ---------------------------------------------------------------- state
 
-export type TxRecord = { label: string; hash: Hash; gasUsed: string; gasLimit: string; status: string; at: string };
+export type TxRecord = {
+  label: string;
+  hash: Hash;
+  gasUsed: string;
+  gasLimit: string;
+  status: string;
+  at: string;
+};
 export type State = {
   network: "hedera-testnet";
   chainId: 296;
@@ -174,7 +199,10 @@ export function readState(): State {
 
 export function writeJson(file: string, value: unknown): void {
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, JSON.stringify(value, (_, v) => (typeof v === "bigint" ? v.toString() : v), 2) + "\n");
+  writeFileSync(
+    file,
+    JSON.stringify(value, (_, v) => (typeof v === "bigint" ? v.toString() : v), 2) + "\n",
+  );
 }
 
 export function writeState(s: State): void {
@@ -207,7 +235,12 @@ export type SendOpts = {
   expectRevert?: boolean;
 };
 
-export type SendResult = { hash: Hash; receipt: TransactionReceipt; gasLimit: bigint; record: TxRecord };
+export type SendResult = {
+  hash: Hash;
+  receipt: TransactionReceipt;
+  gasLimit: bigint;
+  record: TxRecord;
+};
 
 /** Gas price from the relay (weibars per gas); Hedera has no fee market, legacy transactions are fine. */
 export async function gasPrice(pub: PublicClient): Promise<bigint> {
@@ -230,7 +263,9 @@ export async function send(
 ): Promise<SendResult> {
   const gasLimit = o.gas ?? withMargin(await estimate(c.pub, o, c.account.address));
   const price = await gasPrice(c.pub);
-  console.log(`  -> ${o.label}: gas limit ${gasLimit}, max cost ${weibarsToHbar(gasLimit * price)} HBAR`);
+  console.log(
+    `  -> ${o.label}: gas limit ${gasLimit}, max cost ${weibarsToHbar(gasLimit * price)} HBAR`,
+  );
   const hash = await c.wallet.sendTransaction({
     account: c.account,
     chain: hederaTestnet,
@@ -254,7 +289,8 @@ export async function send(
   onRecord?.(record);
   // Give the mirror node time to index the transaction before the caller reads state.
   await new Promise((r) => setTimeout(r, 4000));
-  if (receipt.status !== "success" && !o.expectRevert) throw new Error(`${o.label} reverted: ${hashscanTx(hash)}`);
+  if (receipt.status !== "success" && !o.expectRevert)
+    throw new Error(`${o.label} reverted: ${hashscanTx(hash)}`);
   return { hash, receipt, gasLimit, record };
 }
 
@@ -264,13 +300,19 @@ export async function codeSize(pub: PublicClient, addr: Address): Promise<number
   return code ? (code.length - 2) / 2 : 0;
 }
 
-export async function assertCodeSize(pub: PublicClient, addr: Address, expected: number, what: string) {
+export async function assertCodeSize(
+  pub: PublicClient,
+  addr: Address,
+  expected: number,
+  what: string,
+) {
   // The relay serves eth_getCode from the mirror node, which lags a few seconds behind consensus.
   let size = await codeSize(pub, addr);
   for (let i = 0; i < 10 && size !== expected; i++) {
     await new Promise((r) => setTimeout(r, 2000));
     size = await codeSize(pub, addr);
   }
-  if (size !== expected) throw new Error(`${what} at ${addr}: runtime ${size} B on chain, expected ${expected} B`);
+  if (size !== expected)
+    throw new Error(`${what} at ${addr}: runtime ${size} B on chain, expected ${expected} B`);
   console.log(`     ${what}: runtime ${size} B matches the artifact (${hashscanContract(addr)})`);
 }

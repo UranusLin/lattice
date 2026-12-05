@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { concat, decodeAbiParameters, domainSeparator, hashStruct, hashTypedData, keccak256, recoverTypedDataAddress, size, stringToBytes } from "viem";
+import {
+  concat,
+  decodeAbiParameters,
+  domainSeparator,
+  hashStruct,
+  hashTypedData,
+  keccak256,
+  recoverTypedDataAddress,
+  size,
+  stringToBytes,
+} from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { namehash } from "viem/ens";
 import { encodeEvm } from "./erc7930";
@@ -32,7 +42,9 @@ describe("ENSIP-25", () => {
     expect(agentRegistrationKey(reg, "167")).toBe(
       "agent-registration[0x000100000101148004a169fb4a3325136eb29fa0ceb6d2e539a432][167]",
     );
-    expect(agentRegistrationKey(reg.toUpperCase().replace("0X", "0x"), BigInt(167))).toBe(agentRegistrationKey(reg, "167"));
+    expect(agentRegistrationKey(reg.toUpperCase().replace("0X", "0x"), BigInt(167))).toBe(
+      agentRegistrationKey(reg, "167"),
+    );
   });
 
   it("builds the Hedera testnet key", () => {
@@ -77,32 +89,51 @@ describe("ENSIP-28", () => {
   it("formats keys", () => {
     expect(accountsKey(296)).toBe("accounts[296]");
     expect(accountsKey(BigInt(1))).toBe("accounts[1]");
-    expect(accountProofKey(296, "0xD8dA6BF26964aF9D7eEd9e03E53415D37aA96045")).toBe(`accounts[296][${ACCOUNT_A}]`);
+    expect(accountProofKey(296, "0xD8dA6BF26964aF9D7eEd9e03E53415D37aA96045")).toBe(
+      `accounts[296][${ACCOUNT_A}]`,
+    );
     expect(() => accountProofKey(296, "0x12")).toThrow();
   });
 
   it("encodes accounts as consecutive words, not a dynamic array", () => {
     const v = encodeAccounts([ACCOUNT_A, ACCOUNT_B]);
     expect(size(v)).toBe(64);
-    expect(v).toBe(`0x${"0".repeat(24)}${ACCOUNT_A.slice(2)}${"0".repeat(24)}${ACCOUNT_B.slice(2)}`);
+    expect(v).toBe(
+      `0x${"0".repeat(24)}${ACCOUNT_A.slice(2)}${"0".repeat(24)}${ACCOUNT_B.slice(2)}`,
+    );
     expect(encodeAccounts([])).toBe("0x");
     const c = encodeAccountsChains([1, 296]);
     expect(c).toBe(`0x${"1".padStart(64, "0")}${"128".padStart(64, "0")}`);
   });
 
   it("domain separator matches the spec vectors", () => {
-    const domain = (chainId: number) => consentTypedData({ node: namehash("x.eth"), nameChainId: chainId, accountChainId: 1, account: ACCOUNT_A, expiresAt: 1 }).domain;
-    expect(domainSeparator({ domain: domain(11155111) })).toBe("0x0e8de794261382cbb6e04b05bebc36d7e32e3461ee7f992d81fb7236a1419cd6");
-    expect(domainSeparator({ domain: domain(1) })).toBe("0xefbd5fd6831eeaf1b039217878898cb25c5afb12a1789321e1e4b870d56bdab0");
-    expect(keccak256(stringToBytes("EIP712Domain(string name,string version,uint256 chainId)"))).toBe(
-      "0xc2f8787176b8ac6bf7215b4adcc1e069bf4ab82d9ab1df05a57a91d425935b6e",
+    const domain = (chainId: number) =>
+      consentTypedData({
+        node: namehash("x.eth"),
+        nameChainId: chainId,
+        accountChainId: 1,
+        account: ACCOUNT_A,
+        expiresAt: 1,
+      }).domain;
+    expect(domainSeparator({ domain: domain(11155111) })).toBe(
+      "0x0e8de794261382cbb6e04b05bebc36d7e32e3461ee7f992d81fb7236a1419cd6",
     );
+    expect(domainSeparator({ domain: domain(1) })).toBe(
+      "0xefbd5fd6831eeaf1b039217878898cb25c5afb12a1789321e1e4b870d56bdab0",
+    );
+    expect(
+      keccak256(stringToBytes("EIP712Domain(string name,string version,uint256 chainId)")),
+    ).toBe("0xc2f8787176b8ac6bf7215b4adcc1e069bf4ab82d9ab1df05a57a91d425935b6e");
   });
 
   it("Consent type hash matches the spec", () => {
-    expect(keccak256(stringToBytes("Consent(bytes32 node,uint256 accountChainId,address account,uint256 expiresAt)"))).toBe(
-      "0x8dff32c14409d396587044aa7663b77f60b1d374ec13710f3f0acdc3a810a94d",
-    );
+    expect(
+      keccak256(
+        stringToBytes(
+          "Consent(bytes32 node,uint256 accountChainId,address account,uint256 expiresAt)",
+        ),
+      ),
+    ).toBe("0x8dff32c14409d396587044aa7663b77f60b1d374ec13710f3f0acdc3a810a94d");
     expect(CONSENT_TYPES.Consent.map((f) => `${f.type} ${f.name}`).join(",")).toBe(
       "bytes32 node,uint256 accountChainId,address account,uint256 expiresAt",
     );
@@ -120,11 +151,17 @@ describe("ENSIP-28", () => {
     expect(td.domain).toEqual({ name: "ENS Name Owned Accounts", version: "1", chainId: 11155111 });
     expect("verifyingContract" in td.domain).toBe(false);
     const manual = keccak256(
-      concat(["0x1901", domainSeparator({ domain: td.domain }), hashStruct({ data: td.message, primaryType: "Consent", types: td.types })]),
+      concat([
+        "0x1901",
+        domainSeparator({ domain: td.domain }),
+        hashStruct({ data: td.message, primaryType: "Consent", types: td.types }),
+      ]),
     );
     expect(hashTypedData(td)).toBe(manual);
     const sig = await owner.signTypedData(td);
-    expect((await recoverTypedDataAddress({ ...td, signature: sig })).toLowerCase()).toBe(owner.address.toLowerCase());
+    expect((await recoverTypedDataAddress({ ...td, signature: sig })).toLowerCase()).toBe(
+      owner.address.toLowerCase(),
+    );
 
     const proof = encodeAccountProof(1798761600, sig);
     const [exp, s] = decodeAbiParameters([{ type: "uint256" }, { type: "bytes" }], proof);
@@ -162,9 +199,22 @@ describe("project-defined keys", () => {
 
   it("formats and parses log pointers", () => {
     expect(formatLogPointer("testnet", "0.0.123")).toBe("hedera:testnet:0.0.123");
-    expect(parseLogPointer("hedera:mainnet:0.0.4567")).toEqual({ network: "mainnet", topicId: "0.0.4567" });
-    expect(parseLogPointer(formatLogPointer("testnet", "1.2.3"))).toEqual({ network: "testnet", topicId: "1.2.3" });
-    for (const bad of ["hedera:previewnet:0.0.1", "hedera:testnet:0.0", "hedera:testnet:0.0.01", "testnet:0.0.1", " hedera:testnet:0.0.1", "hedera:testnet:0.0.1x"]) {
+    expect(parseLogPointer("hedera:mainnet:0.0.4567")).toEqual({
+      network: "mainnet",
+      topicId: "0.0.4567",
+    });
+    expect(parseLogPointer(formatLogPointer("testnet", "1.2.3"))).toEqual({
+      network: "testnet",
+      topicId: "1.2.3",
+    });
+    for (const bad of [
+      "hedera:previewnet:0.0.1",
+      "hedera:testnet:0.0",
+      "hedera:testnet:0.0.01",
+      "testnet:0.0.1",
+      " hedera:testnet:0.0.1",
+      "hedera:testnet:0.0.1x",
+    ]) {
       expect(() => parseLogPointer(bad), bad).toThrow();
     }
     expect(() => formatLogPointer("testnet", "abc")).toThrow();
@@ -175,7 +225,9 @@ describe("dnsEncodeName", () => {
   it("encodes in DNS wire format after normalization", () => {
     expect(dnsEncodeName("awkweb.eth")).toBe("0x0661776b7765620365746800");
     expect(dnsEncodeName("Alpha.Lattice.ETH")).toBe(dnsEncodeName("alpha.lattice.eth"));
-    expect(dnsEncodeName("alpha.lattice.eth")).toBe("0x05616c706861076c61747469636503657468" + "00");
+    expect(dnsEncodeName("alpha.lattice.eth")).toBe(
+      "0x05616c706861076c61747469636503657468" + "00",
+    );
     expect(dnsEncodeName("")).toBe("0x00");
   });
 

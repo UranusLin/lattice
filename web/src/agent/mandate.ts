@@ -24,7 +24,13 @@ Goal: keep the HBAR share of the treasury's value inside a target band, and trad
    the last rebalance has not elapsed and the deviation is not severe.
 7. Explain the decision in one or two sentences a person can check against the numbers.`;
 
-export type Band = { low: number; high: number; centre: number; halfWidth: number; regime: "calm" | "normal" | "volatile" };
+export type Band = {
+  low: number;
+  high: number;
+  centre: number;
+  halfWidth: number;
+  regime: "calm" | "normal" | "volatile";
+};
 
 /** Band for a volatility (fraction per round) and trend (fraction over the window). */
 export function bandFor(volatility: number, trendFrac: number): Band {
@@ -36,7 +42,13 @@ export function bandFor(volatility: number, trendFrac: number): Band {
 
 export type Suggestion =
   | { action: "hold"; deviation: number }
-  | { action: "rebalance"; sell: "HBAR" | "USDC"; buy: "HBAR" | "USDC"; amountIn: bigint; deviation: number };
+  | {
+      action: "rebalance";
+      sell: "HBAR" | "USDC";
+      buy: "HBAR" | "USDC";
+      amountIn: bigint;
+      deviation: number;
+    };
 
 /**
  * Trade that moves the HBAR share back to the band centre, ignoring price impact.
@@ -55,9 +67,21 @@ export function suggest(hbar: bigint, usdc: bigint, usdcPerHbar: bigint, band: B
   const centreBps = BigInt(Math.round(band.centre * 10_000));
   const targetHbar = (total * centreBps) / 10_000n;
   if (hbar > targetHbar) {
-    return { action: "rebalance", sell: "HBAR", buy: "USDC", amountIn: hbar - targetHbar, deviation };
+    return {
+      action: "rebalance",
+      sell: "HBAR",
+      buy: "USDC",
+      amountIn: hbar - targetHbar,
+      deviation,
+    };
   }
   const hbarNeeded = targetHbar - hbar;
   const usdcIn = (hbarNeeded * usdcPerHbar) / ONE;
-  return { action: "rebalance", sell: "USDC", buy: "HBAR", amountIn: usdcIn > usdc ? usdc : usdcIn, deviation };
+  return {
+    action: "rebalance",
+    sell: "USDC",
+    buy: "HBAR",
+    amountIn: usdcIn > usdc ? usdc : usdcIn,
+    deviation,
+  };
 }

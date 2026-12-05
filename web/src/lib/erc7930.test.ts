@@ -10,11 +10,19 @@ const ENSIP31_LIST =
 
 describe("encodeEvm", () => {
   it("matches spec vectors", () => {
-    expect(encodeEvm(1, MAINNET_REG)).toBe("0x000100000101148004a169fb4a3325136eb29fa0ceb6d2e539a432");
-    expect(encodeEvm(11155111, TESTNET_REG)).toBe("0x0001000003aa36a7148004a818bfb912233c491871b3d84c89a494bd9e");
-    expect(encodeEvm(296, TESTNET_REG)).toBe("0x00010000020128148004a818bfb912233c491871b3d84c89a494bd9e");
+    expect(encodeEvm(1, MAINNET_REG)).toBe(
+      "0x000100000101148004a169fb4a3325136eb29fa0ceb6d2e539a432",
+    );
+    expect(encodeEvm(11155111, TESTNET_REG)).toBe(
+      "0x0001000003aa36a7148004a818bfb912233c491871b3d84c89a494bd9e",
+    );
+    expect(encodeEvm(296, TESTNET_REG)).toBe(
+      "0x00010000020128148004a818bfb912233c491871b3d84c89a494bd9e",
+    );
     expect(encodeEvm(1)).toBe("0x00010000010100");
-    expect(encodeEvm(BigInt(8453), BASE_USDC)).toBe("0x0001000002210514833589fcd6edb6e08f4c7c32d4f71b54bda02913");
+    expect(encodeEvm(BigInt(8453), BASE_USDC)).toBe(
+      "0x0001000002210514833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+    );
   });
 
   it("rejects bad input", () => {
@@ -74,6 +82,8 @@ describe("splitConcatenated", () => {
   it("throws on any malformed entry", () => {
     expect(() => splitConcatenated(ENSIP31_LIST + "00")).toThrow();
     expect(() => splitConcatenated(ENSIP31_LIST.slice(0, -2))).toThrow();
-    expect(() => splitConcatenated(ENSIP31_LIST.replace("00010000022105", "00010001022105"))).toThrow();
+    expect(() =>
+      splitConcatenated(ENSIP31_LIST.replace("00010000022105", "00010001022105")),
+    ).toThrow();
   });
 });

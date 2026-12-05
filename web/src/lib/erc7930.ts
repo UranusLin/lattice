@@ -27,7 +27,8 @@ const HEADER = "00010000"; // version 1, chain type eip155
 function chainIdHex(chainId: number | bigint): string {
   let id: bigint;
   if (typeof chainId === "number") {
-    if (!Number.isSafeInteger(chainId)) throw new Erc7930Error(`chain id must be an integer: ${chainId}`);
+    if (!Number.isSafeInteger(chainId))
+      throw new Erc7930Error(`chain id must be an integer: ${chainId}`);
     id = BigInt(chainId);
   } else if (typeof chainId === "bigint") {
     id = chainId;
@@ -47,7 +48,8 @@ export function encodeEvm(chainId: number | bigint, address?: `0x${string}`): `0
   const ref = chainIdHex(chainId);
   let addr = "";
   if (address !== undefined) {
-    if (!isAddress(address, { strict: false })) throw new Erc7930Error(`invalid address: ${address}`);
+    if (!isAddress(address, { strict: false }))
+      throw new Erc7930Error(`invalid address: ${address}`);
     addr = address.slice(2).toLowerCase();
   }
   return `0x${HEADER}${byteHex(ref.length / 2)}${ref}${byteHex(addr.length / 2)}${addr}`;
@@ -64,7 +66,8 @@ function readOne(h: string, pos: number): { value: Erc7930Evm; next: number } {
   const version = h.slice(pos, pos + 4);
   if (version !== "0001") throw new Erc7930Error(`unsupported version 0x${version}`);
   const chainType = h.slice(pos + 4, pos + 8);
-  if (chainType !== "0000") throw new Erc7930Error(`unsupported chain type 0x${chainType} (only eip155)`);
+  if (chainType !== "0000")
+    throw new Erc7930Error(`unsupported chain type 0x${chainType} (only eip155)`);
   pos += 8;
   need(1);
   const refLen = parseInt(h.slice(pos, pos + 2), 16);
@@ -77,7 +80,8 @@ function readOne(h: string, pos: number): { value: Erc7930Evm; next: number } {
   need(1);
   const addrLen = parseInt(h.slice(pos, pos + 2), 16);
   pos += 2;
-  if (addrLen !== 0 && addrLen !== 20) throw new Erc7930Error(`EVM address length must be 0 or 20, got ${addrLen}`);
+  if (addrLen !== 0 && addrLen !== 20)
+    throw new Erc7930Error(`EVM address length must be 0 or 20, got ${addrLen}`);
   need(addrLen);
   const addr = h.slice(pos, pos + addrLen * 2);
   pos += addrLen * 2;
@@ -87,7 +91,8 @@ function readOne(h: string, pos: number): { value: Erc7930Evm; next: number } {
 }
 
 function body(hex: string): string {
-  if (typeof hex !== "string" || !HEX_RE.test(hex)) throw new Erc7930Error("expected 0x-prefixed even-length hex");
+  if (typeof hex !== "string" || !HEX_RE.test(hex))
+    throw new Erc7930Error("expected 0x-prefixed even-length hex");
   return hex.slice(2).toLowerCase();
 }
 

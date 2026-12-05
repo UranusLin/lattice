@@ -21,7 +21,14 @@ import {
   splitName,
   userRegistrySalt,
 } from "./build";
-import { ALL_ROLES, ENS_SEPOLIA, REGISTRANT_ROLE_BITMAP, RESOLVER_ROLES, permissionedResolverAbi, resolverProfileAbi } from "./contracts";
+import {
+  ALL_ROLES,
+  ENS_SEPOLIA,
+  REGISTRANT_ROLE_BITMAP,
+  RESOLVER_ROLES,
+  permissionedResolverAbi,
+  resolverProfileAbi,
+} from "./contracts";
 
 const OWNER = "0x1111111111111111111111111111111111111111";
 const AGENT = "0x2222222222222222222222222222222222222222";
@@ -39,8 +46,12 @@ describe("proxy salts and addresses", () => {
   });
 
   it("userRegistrySalt uses the namehash of the normalized name", () => {
-    expect(userRegistrySalt("LatticeFleet.eth", BigInt(0))).toBe(userRegistrySalt("latticefleet.eth", BigInt(0)));
-    const manual = keccak256(`0x${keccak256(stringToHex("UserRegistry")).slice(2)}${namehash("latticefleet.eth").slice(2)}${"0".repeat(64)}`);
+    expect(userRegistrySalt("LatticeFleet.eth", BigInt(0))).toBe(
+      userRegistrySalt("latticefleet.eth", BigInt(0)),
+    );
+    const manual = keccak256(
+      `0x${keccak256(stringToHex("UserRegistry")).slice(2)}${namehash("latticefleet.eth").slice(2)}${"0".repeat(64)}`,
+    );
     expect(userRegistrySalt("latticefleet.eth", BigInt(0))).toBe(BigInt(manual));
   });
 
@@ -74,23 +85,43 @@ describe("roles and setters", () => {
     expect(RESOLVER_ROLES.SET_TEXT).toBe(BigInt(16));
     expect(RESOLVER_ROLES.SET_DATA).toBe(BigInt(16777216));
     // SET_SUBREGISTRY(+admin) | SET_RESOLVER(+admin) | CAN_TRANSFER_ADMIN
-    const expected = (BigInt(1) << BigInt(20)) | (BigInt(1) << BigInt(148)) | (BigInt(1) << BigInt(24)) | (BigInt(1) << BigInt(152)) | (BigInt(1) << BigInt(156));
+    const expected =
+      (BigInt(1) << BigInt(20)) |
+      (BigInt(1) << BigInt(148)) |
+      (BigInt(1) << BigInt(24)) |
+      (BigInt(1) << BigInt(152)) |
+      (BigInt(1) << BigInt(156));
     expect(REGISTRANT_ROLE_BITMAP).toBe(expected);
   });
 
   it("keyResource equals the resource the live resolver derives (decodeSetter / revert args on Sepolia)", () => {
-    expect(keyResource("agent-context")).toBe(BigInt("9756880871211087119462890628410095969001155726731944382148495028902581750468"));
-    expect(keyResource("pq-key[ml-dsa-65]")).toBe(BigInt("12625255828708164420614220184741581150275709244122633895739934580349417200997"));
-    expect(keyResource("payment-preference")).toBe(BigInt("717836217728858978249191147407975971939486451155307629922067954320723726527"));
+    expect(keyResource("agent-context")).toBe(
+      BigInt("9756880871211087119462890628410095969001155726731944382148495028902581750468"),
+    );
+    expect(keyResource("pq-key[ml-dsa-65]")).toBe(
+      BigInt("12625255828708164420614220184741581150275709244122633895739934580349417200997"),
+    );
+    expect(keyResource("payment-preference")).toBe(
+      BigInt("717836217728858978249191147407975971939486451155307629922067954320723726527"),
+    );
   });
 
   it("setterFor encodes the setter with empty name and value", () => {
-    const t = decodeFunctionData({ abi: permissionedResolverAbi, data: setterFor({ kind: "text", key: "agent-context" }) });
+    const t = decodeFunctionData({
+      abi: permissionedResolverAbi,
+      data: setterFor({ kind: "text", key: "agent-context" }),
+    });
     expect(t.functionName).toBe("setText");
     expect(t.args).toEqual(["0x", "agent-context", ""]);
-    const d = decodeFunctionData({ abi: permissionedResolverAbi, data: setterFor({ kind: "data", key: "pq-key[ml-dsa-65]" }) });
+    const d = decodeFunctionData({
+      abi: permissionedResolverAbi,
+      data: setterFor({ kind: "data", key: "pq-key[ml-dsa-65]" }),
+    });
     expect(d.functionName).toBe("setData");
-    const a = decodeFunctionData({ abi: permissionedResolverAbi, data: setterFor({ kind: "addr", coinType: BigInt(60) }) });
+    const a = decodeFunctionData({
+      abi: permissionedResolverAbi,
+      data: setterFor({ kind: "addr", coinType: BigInt(60) }),
+    });
     expect(a.args).toEqual(["0x", BigInt(60), "0x"]);
   });
 
@@ -101,7 +132,11 @@ describe("roles and setters", () => {
 
 describe("names and hints", () => {
   it("splits and validates labels", () => {
-    expect(splitName("Treasurer.LatticeFleet.eth")).toEqual({ name: "treasurer.latticefleet.eth", label: "treasurer", parent: "latticefleet.eth" });
+    expect(splitName("Treasurer.LatticeFleet.eth")).toEqual({
+      name: "treasurer.latticefleet.eth",
+      label: "treasurer",
+      parent: "latticefleet.eth",
+    });
     expect(ethLabel("latticefleet.eth")).toBe("latticefleet");
     expect(() => ethLabel("a.b")).toThrow();
     expect(() => splitName("eth")).toThrow();
@@ -125,7 +160,10 @@ describe("agentRecords", () => {
     context: "ctx",
     webEndpoint: "https://lattice.example/",
     log: { network: "testnet" as const, topicId: "0.0.42" },
-    payment: [{ chainId: 296 }, { chainId: 296, token: "0x0000000000000000000000000000000000001549" as const }],
+    payment: [
+      { chainId: 296 },
+      { chainId: 296, token: "0x0000000000000000000000000000000000001549" as const },
+    ],
     pqKey: { alg: "ML-DSA-65" as const, publicKey: pq.publicKey },
   };
 
@@ -156,13 +194,18 @@ describe("agentRecords", () => {
     expect(byLabel.get("text agent-endpoint[mcp]")?.kind).toBe("text");
     expect(byLabel.get(`text ${AGENT_REGISTRY_HINT_RECORD}`)).toMatchObject({ value: `${reg}:7` });
     expect(byLabel.get(`text agent-registration[${reg}][7]`)).toMatchObject({ value: "1" });
-    expect(byLabel.get(`data ${accountProofKey(296, AGENT)}`)).toMatchObject({ value: encodeAccountProof(BigInt(2000000000), "0x1234") });
+    expect(byLabel.get(`data ${accountProofKey(296, AGENT)}`)).toMatchObject({
+      value: encodeAccountProof(BigInt(2000000000), "0x1234"),
+    });
     const pqRec = byLabel.get("data pq-key[ml-dsa-65]");
     expect(pqRec?.kind === "data" && (pqRec.value.length - 2) / 2).toBe(1952);
   });
 
   it("setRecordCall DNS-encodes the name", () => {
-    const d = decodeFunctionData({ abi: permissionedResolverAbi, data: setRecordCall("a.b.eth", { kind: "text", key: "k", value: "v" }) });
+    const d = decodeFunctionData({
+      abi: permissionedResolverAbi,
+      data: setRecordCall("a.b.eth", { kind: "text", key: "k", value: "v" }),
+    });
     expect(d.args).toEqual(["0x0161016203657468" + "00", "k", "v"]);
   });
 });

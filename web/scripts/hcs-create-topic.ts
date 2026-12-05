@@ -22,7 +22,10 @@ async function main() {
   const client = hederaClient({ operatorId, operatorKeyHex: keyHex });
   try {
     const submitKey = PrivateKey.fromStringECDSA(keyHex).publicKey;
-    const tx = await new TopicCreateTransaction().setSubmitKey(submitKey).setTopicMemo("lattice agent log").execute(client);
+    const tx = await new TopicCreateTransaction()
+      .setSubmitKey(submitKey)
+      .setTopicMemo("lattice agent log")
+      .execute(client);
     const receipt = await tx.getReceipt(client);
     const topicId = receipt.topicId?.toString();
     if (!topicId) throw new Error("receipt has no topic id");

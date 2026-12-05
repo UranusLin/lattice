@@ -4,18 +4,37 @@ import { encodeEnvelope, signRecord, ZERO_HASH, type AgentRecord } from "../lib/
 import { assembleMessages, readEnvelopes, type MirrorMessage } from "./hcs-read";
 
 const { secretKey } = generateKey("ML-DSA-65", new Uint8Array(32).fill(7));
-const record: AgentRecord = { v: 1, kind: "decision", agent: "a.lattice.eth", seq: 0, ts: 1, prev: ZERO_HASH, decision: { action: "hold" } };
-const envelopeBytes = new TextEncoder().encode(encodeEnvelope(signRecord(record, "ML-DSA-65", secretKey)));
+const record: AgentRecord = {
+  v: 1,
+  kind: "decision",
+  agent: "a.lattice.eth",
+  seq: 0,
+  ts: 1,
+  prev: ZERO_HASH,
+  decision: { action: "hold" },
+};
+const envelopeBytes = new TextEncoder().encode(
+  encodeEnvelope(signRecord(record, "ML-DSA-65", secretKey)),
+);
 
 /** Split like the SDK does: 1024-byte chunks, each its own topic message. */
-function chunked(bytes: Uint8Array, firstSeq: number, validStart = "1700000000.000000001"): MirrorMessage[] {
+function chunked(
+  bytes: Uint8Array,
+  firstSeq: number,
+  validStart = "1700000000.000000001",
+): MirrorMessage[] {
   const total = Math.ceil(bytes.length / 1024);
   return Array.from({ length: total }, (_, i) => ({
     consensus_timestamp: `17000000${String(firstSeq + i).padStart(2, "0")}.000000000`,
     sequence_number: firstSeq + i,
     message: toBase64(bytes.subarray(i * 1024, (i + 1) * 1024)),
     chunk_info: {
-      initial_transaction_id: { account_id: "0.0.42", nonce: 0, scheduled: false, transaction_valid_start: validStart },
+      initial_transaction_id: {
+        account_id: "0.0.42",
+        nonce: 0,
+        scheduled: false,
+        transaction_valid_start: validStart,
+      },
       number: i + 1,
       total,
     },
@@ -27,7 +46,11 @@ function single(seq: number, text: string): MirrorMessage {
     consensus_timestamp: `1700000${seq}.0`,
     sequence_number: seq,
     message: toBase64(new TextEncoder().encode(text)),
-    chunk_info: { initial_transaction_id: { account_id: "0.0.42", transaction_valid_start: `${seq}.0` }, number: 1, total: 1 },
+    chunk_info: {
+      initial_transaction_id: { account_id: "0.0.42", transaction_valid_start: `${seq}.0` },
+      number: 1,
+      total: 1,
+    },
   };
 }
 
@@ -45,7 +68,9 @@ describe("assembleMessages", () => {
 
   it("keeps a group with a missing chunk aside as incomplete", () => {
     const msgs = chunked(envelopeBytes, 10);
-    const { entries, incomplete } = assembleMessages(msgs.filter((m) => m.chunk_info?.number !== 2));
+    const { entries, incomplete } = assembleMessages(
+      msgs.filter((m) => m.chunk_info?.number !== 2),
+    );
     expect(entries).toEqual([]);
     expect(incomplete).toHaveLength(1);
   });
@@ -82,17 +107,32 @@ describe("readEnvelopes", () => {
     const fetchImpl = (async (url: string) => {
       urls.push(url);
       const i = urls.length - 1;
-      return new Response(JSON.stringify({ messages: pages[i], links: { next: i === 0 ? "/api/v1/next-page" : null } }));
+      return new Response(
+        JSON.stringify({
+          messages: pages[i],
+          links: { next: i === 0 ? "/api/v1/next-page" : null },
+        }),
+      );
     }) as unknown as typeof fetch;
-    const out = await readEnvelopes("0.0.7", { fetchImpl, baseUrl: "https://mirror.test", limit: 1 });
-    expect(urls).toEqual(["https://mirror.test/api/v1/topics/0.0.7/messages?limit=100&order=asc", "https://mirror.test/api/v1/next-page"]);
+    const out = await readEnvelopes("0.0.7", {
+      fetchImpl,
+      baseUrl: "https://mirror.test",
+      limit: 1,
+    });
+    expect(urls).toEqual([
+      "https://mirror.test/api/v1/topics/0.0.7/messages?limit=100&order=asc",
+      "https://mirror.test/api/v1/next-page",
+    ]);
     expect(out).toHaveLength(1);
     expect(out[0].envelope?.r.seq).toBe(0);
   });
 
   it("reports a group still incomplete at the end of the topic", async () => {
     const msgs = chunked(envelopeBytes, 1).slice(0, 2);
-    const fetchImpl = (async () => new Response(JSON.stringify({ messages: msgs, links: { next: null } }))) as unknown as typeof fetch;
+    const fetchImpl = (async () =>
+      new Response(
+        JSON.stringify({ messages: msgs, links: { next: null } }),
+      )) as unknown as typeof fetch;
     const out = await readEnvelopes("0.0.7", { fetchImpl, baseUrl: "https://m" });
     expect(out).toHaveLength(1);
     expect(out[0].error).toMatch(/incomplete/);
@@ -105,8 +145,18 @@ describe("readEnvelopes", () => {
     const all = [...a, ...b, ...c].reverse(); // desc
     const page = all.slice(0, a.length * 2 + 1); // c, b and one chunk of a
     const fetchImpl = (async (url: string) =>
-      new Response(JSON.stringify({ messages: url.includes("order=desc") ? page : [], links: { next: "/more" } }))) as unknown as typeof fetch;
-    const out = await readEnvelopes("0.0.7", { fetchImpl, baseUrl: "https://m", order: "desc", limit: 2 });
+      new Response(
+        JSON.stringify({
+          messages: url.includes("order=desc") ? page : [],
+          links: { next: "/more" },
+        }),
+      )) as unknown as typeof fetch;
+    const out = await readEnvelopes("0.0.7", {
+      fetchImpl,
+      baseUrl: "https://m",
+      order: "desc",
+      limit: 2,
+    });
     expect(out.map((e) => e.sequenceNumber)).toEqual([b[0].sequence_number, c[0].sequence_number]);
   });
 
@@ -116,12 +166,16 @@ describe("readEnvelopes", () => {
       seen = url;
       return new Response("{}", { status: 404 });
     }) as unknown as typeof fetch;
-    expect(await readEnvelopes("0.0.9", { fetchImpl, baseUrl: "https://m", afterSeq: 41 })).toEqual([]);
+    expect(await readEnvelopes("0.0.9", { fetchImpl, baseUrl: "https://m", afterSeq: 41 })).toEqual(
+      [],
+    );
     expect(seen).toContain("sequencenumber=gt:41");
   });
 
   it("throws on HTTP errors", async () => {
     const fetchImpl = (async () => new Response("", { status: 500 })) as unknown as typeof fetch;
-    await expect(readEnvelopes("0.0.9", { fetchImpl, baseUrl: "https://m" })).rejects.toThrow(/HTTP 500/);
+    await expect(readEnvelopes("0.0.9", { fetchImpl, baseUrl: "https://m" })).rejects.toThrow(
+      /HTTP 500/,
+    );
   });
 });

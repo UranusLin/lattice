@@ -14,11 +14,14 @@ import { pqLevel } from "./lib/owner-key";
 loadEnv();
 const args = parseArgs();
 const algOpt = args.opts.get("alg");
-if (algOpt !== undefined && !isPqAlg(algOpt)) throw new Error("--alg must be ML-DSA-65 or ML-DSA-44");
+if (algOpt !== undefined && !isPqAlg(algOpt))
+  throw new Error("--alg must be ML-DSA-65 or ML-DSA-44");
 const alg: PqAlg = algOpt ?? pqLevel();
 
 if (existsSync(OWNER_KEY_FILE)) {
-  console.error(`refusing to overwrite ${OWNER_KEY_FILE}; move it away first if you really want a new owner key`);
+  console.error(
+    `refusing to overwrite ${OWNER_KEY_FILE}; move it away first if you really want a new owner key`,
+  );
   process.exit(1);
 }
 
@@ -27,7 +30,8 @@ mkdirSync(SECRETS_DIR, { recursive: true, mode: 0o700 });
 chmodSync(SECRETS_DIR, 0o700);
 writeFileSync(
   OWNER_KEY_FILE,
-  JSON.stringify({ alg, publicKey: toBase64(publicKey), secretKey: toBase64(secretKey) }, null, 2) + "\n",
+  JSON.stringify({ alg, publicKey: toBase64(publicKey), secretKey: toBase64(secretKey) }, null, 2) +
+    "\n",
   { mode: 0o600, flag: "wx" },
 );
 chmodSync(OWNER_KEY_FILE, 0o600);

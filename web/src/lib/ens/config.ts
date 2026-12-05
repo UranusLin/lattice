@@ -9,8 +9,14 @@ import { getAddress, isAddress, isHex, keccak256, type Address, type Hex } from 
 import { z } from "zod";
 import { PQ_SIZES, fromBase64 } from "../pq";
 
-const address = z.string().refine((s) => isAddress(s, { strict: false }), "invalid address").transform((s) => getAddress(s));
-const hex = z.string().refine((s) => isHex(s, { strict: true }), "invalid hex").transform((s) => s as Hex);
+const address = z
+  .string()
+  .refine((s) => isAddress(s, { strict: false }), "invalid address")
+  .transform((s) => getAddress(s));
+const hex = z
+  .string()
+  .refine((s) => isHex(s, { strict: true }), "invalid hex")
+  .transform((s) => s as Hex);
 
 export const ensConfigSchema = z.object({
   /** Parent `.eth` label, without `.eth` (5+ characters costs about 8 MockUSDC per year). */
@@ -26,7 +32,10 @@ export const ensConfigSchema = z.object({
   hedera: z.object({
     network: z.enum(["testnet", "mainnet"]).default("testnet"),
     /** HCS topic of the decision log, e.g. 0.0.123456; empty until created. */
-    topicId: z.string().regex(/^\d+\.\d+\.\d+$/).optional(),
+    topicId: z
+      .string()
+      .regex(/^\d+\.\d+\.\d+$/)
+      .optional(),
   }),
   /** ERC-20 tokens listed after native HBAR in `payment-preference`, all on Hedera testnet (296). */
   paymentTokens: z.array(address).default([]),
@@ -52,7 +61,10 @@ export const agentPublicSchema = z
     publicKeyKeccak256: hex.optional(),
   })
   .refine((p) => p.address ?? p.agentAddress, "address (or agentAddress) is required")
-  .refine((p) => !p.address || !p.agentAddress || p.address === p.agentAddress, "address and agentAddress differ");
+  .refine(
+    (p) => !p.address || !p.agentAddress || p.address === p.agentAddress,
+    "address and agentAddress differ",
+  );
 
 export type AgentPublic = { alg: "ML-DSA-65"; publicKey: Uint8Array; address: Address };
 
@@ -64,9 +76,14 @@ export function parseAgentPublic(json: unknown): AgentPublic {
   const p = agentPublicSchema.parse(json);
   const publicKey = fromBase64(p.publicKey);
   if (publicKey.length !== PQ_SIZES["ML-DSA-65"].publicKey) {
-    throw new Error(`agent-public.json: ML-DSA-65 public key must be ${PQ_SIZES["ML-DSA-65"].publicKey} bytes, got ${publicKey.length}`);
+    throw new Error(
+      `agent-public.json: ML-DSA-65 public key must be ${PQ_SIZES["ML-DSA-65"].publicKey} bytes, got ${publicKey.length}`,
+    );
   }
-  if (p.publicKeyKeccak256 && keccak256(publicKey).toLowerCase() !== p.publicKeyKeccak256.toLowerCase()) {
+  if (
+    p.publicKeyKeccak256 &&
+    keccak256(publicKey).toLowerCase() !== p.publicKeyKeccak256.toLowerCase()
+  ) {
     throw new Error("agent-public.json: publicKeyKeccak256 does not match publicKey");
   }
   return { alg: p.alg, publicKey, address: (p.address ?? p.agentAddress) as Address };

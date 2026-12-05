@@ -20,7 +20,11 @@ let lastManualAt = 0;
 function limited(age: number): Response {
   const retryAfter = MANUAL_INTERVAL_SEC - age;
   return Response.json(
-    { status: "rate_limited", message: `the agent last ran ${age}s ago; manual runs are limited to one per 10 minutes`, retryAfter },
+    {
+      status: "rate_limited",
+      message: `the agent last ran ${age}s ago; manual runs are limited to one per 10 minutes`,
+      retryAfter,
+    },
     { status: 429, headers: { "retry-after": String(retryAfter) } },
   );
 }
@@ -38,7 +42,8 @@ function bearerOk(header: string | null): boolean {
 
 /** Vercel Cron issues GET requests; only the bearer-authenticated scheduler may use GET. */
 export async function GET(request: Request) {
-  if (!bearerOk(request.headers.get("authorization"))) return Response.json({ status: "unauthorized" }, { status: 401 });
+  if (!bearerOk(request.headers.get("authorization")))
+    return Response.json({ status: "unauthorized" }, { status: 401 });
   return handle(true);
 }
 
@@ -61,20 +66,34 @@ async function handle(scheduled: boolean): Promise<Response> {
     }
     const deps = await buildTickDeps();
     const result = await runTick(deps);
-    const code = result.status === "done" ? 200 : result.status === "hcs_failed" || result.status === "read_failed" ? 502 : 409;
+    const code =
+      result.status === "done"
+        ? 200
+        : result.status === "hcs_failed" || result.status === "read_failed"
+          ? 502
+          : 409;
     if (result.status !== "done") return Response.json(toJsonSafe(result), { status: code });
     // Summaries only: the full inputs are on HCS.
     return Response.json(
       toJsonSafe({
         status: result.status,
         trigger: scheduled ? "schedule" : "manual",
-        decision: { seq: result.decision.seq, hash: result.decision.hash, hcsSeq: result.decision.hcsSeq, decision: result.decision.record.decision },
+        decision: {
+          seq: result.decision.seq,
+          hash: result.decision.hash,
+          hcsSeq: result.decision.hcsSeq,
+          decision: result.decision.record.decision,
+        },
         outcome: result.outcome,
       }),
     );
   } catch (e) {
-    if (e instanceof ConfigError) return Response.json({ status: "error", message: e.message }, { status: 503 });
+    if (e instanceof ConfigError)
+      return Response.json({ status: "error", message: e.message }, { status: 503 });
     console.error("tick failed", e instanceof Error ? e.message : e);
-    return Response.json({ status: "error", message: e instanceof Error ? e.message.slice(0, 300) : "tick failed" }, { status: 500 });
+    return Response.json(
+      { status: "error", message: e instanceof Error ? e.message.slice(0, 300) : "tick failed" },
+      { status: 500 },
+    );
   }
 }

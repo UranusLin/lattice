@@ -59,7 +59,11 @@ export function loadEnv(): void {
 
 export function args<T extends NonNullable<ParseArgsConfig["options"]>>(options: T) {
   const { values } = parseArgs({
-    options: { "dry-run": { type: "boolean", default: false }, help: { type: "boolean", default: false }, ...options },
+    options: {
+      "dry-run": { type: "boolean", default: false },
+      help: { type: "boolean", default: false },
+      ...options,
+    },
     allowPositionals: false,
     strict: true,
   });
@@ -136,7 +140,16 @@ export function describeSigner(role: string, envName: string, s: Signer): string
 const ERROR_ABI: Abi = (() => {
   const seen = new Set<string>();
   const out: Abi[number][] = [];
-  for (const abi of [ethRegistrarAbi, ethRegistryAbi, userRegistryAbi, verifiableFactoryAbi, permissionedResolverAbi, mockUsdcAbi, universalResolverAbi, erc8004IdentityRegistryAbi] as readonly Abi[]) {
+  for (const abi of [
+    ethRegistrarAbi,
+    ethRegistryAbi,
+    userRegistryAbi,
+    verifiableFactoryAbi,
+    permissionedResolverAbi,
+    mockUsdcAbi,
+    universalResolverAbi,
+    erc8004IdentityRegistryAbi,
+  ] as readonly Abi[]) {
     for (const item of abi) {
       if (item.type !== "error") continue;
       const sig = `${item.name}(${item.inputs.map((i) => i.type).join(",")})`;
@@ -195,7 +208,14 @@ export type Step = {
   waitBefore?: number;
 };
 
-export type StepResult = { step: Step; ok: boolean; gasUsed: bigint; error?: string; data: Hex; logs: unknown[] };
+export type StepResult = {
+  step: Step;
+  ok: boolean;
+  gasUsed: bigint;
+  error?: string;
+  data: Hex;
+  logs: unknown[];
+};
 
 const fmtGas = (g: bigint) => g.toLocaleString("en-US");
 
@@ -208,11 +228,23 @@ export async function simulateSteps(
   client: PublicClient,
   steps: readonly Step[],
   extraCalls: readonly { from?: Address; to: Address; data: Hex }[] = [],
-): Promise<{ results: StepResult[]; extra: { ok: boolean; data: Hex; error?: string }[]; endTime: bigint }> {
+): Promise<{
+  results: StepResult[];
+  extra: { ok: boolean; data: Hex; error?: string }[];
+  endTime: bigint;
+}> {
   const latest = await client.getBlock({ blockTag: "latest" });
   let t = latest.timestamp;
-  const senders = [...new Set([...steps.map((s) => s.from), ...extraCalls.flatMap((c) => (c.from ? [c.from] : []))])];
-  const stateOverrides = senders.map((address) => ({ address, balance: BigInt(100) * BigInt(10) ** BigInt(18) }));
+  const senders = [
+    ...new Set([
+      ...steps.map((s) => s.from),
+      ...extraCalls.flatMap((c) => (c.from ? [c.from] : [])),
+    ]),
+  ];
+  const stateOverrides = senders.map((address) => ({
+    address,
+    balance: BigInt(100) * BigInt(10) ** BigInt(18),
+  }));
   const blocks = steps.map((s, i) => {
     t += BigInt(12 + (s.waitBefore ?? 0));
     return {
@@ -226,13 +258,24 @@ export async function simulateSteps(
     blocks.push({
       blockOverrides: { time: t },
       ...(blocks.length === 0 ? { stateOverrides } : {}),
-      calls: extraCalls.map((c) => ({ account: c.from ?? "0x0000000000000000000000000000000000000001", to: c.to, data: c.data, value: BigInt(0) })),
+      calls: extraCalls.map((c) => ({
+        account: c.from ?? "0x0000000000000000000000000000000000000001",
+        to: c.to,
+        data: c.data,
+        value: BigInt(0),
+      })),
     });
   }
   if (blocks.length === 0) return { results: [], extra: [], endTime: t };
   const out = await client.simulateBlocks({ blocks, validation: false });
   const results: StepResult[] = steps.map((step, i) => {
-    const call = out[i].calls[0] as { status: string; gasUsed: bigint; data: Hex; logs?: unknown[]; error?: Error };
+    const call = out[i].calls[0] as {
+      status: string;
+      gasUsed: bigint;
+      data: Hex;
+      logs?: unknown[];
+      error?: Error;
+    };
     const ok = call.status === "success";
     const rev = ok ? null : decodeRevert(call.data);
     return {
@@ -241,20 +284,33 @@ export async function simulateSteps(
       gasUsed: call.gasUsed,
       data: call.data,
       logs: call.logs ?? [],
-      ...(ok ? {} : { error: rev && rev.name !== "unknown" ? `${rev.name}(${rev.args.map(String).join(", ")})` : (call.error?.message.split("\n")[0] ?? `revert ${call.data}`) }),
+      ...(ok
+        ? {}
+        : {
+            error:
+              rev && rev.name !== "unknown"
+                ? `${rev.name}(${rev.args.map(String).join(", ")})`
+                : (call.error?.message.split("\n")[0] ?? `revert ${call.data}`),
+          }),
     };
   });
   const extra = extraCalls.length
     ? (out[out.length - 1].calls as { status: string; data: Hex; error?: Error }[]).map((c) => ({
         ok: c.status === "success",
         data: c.data,
-        ...(c.status === "success" ? {} : { error: decodeRevert(c.data)?.name ?? c.error?.message.split("\n")[0] }),
+        ...(c.status === "success"
+          ? {}
+          : { error: decodeRevert(c.data)?.name ?? c.error?.message.split("\n")[0] }),
       }))
     : [];
   return { results, extra, endTime: t };
 }
 
-export async function printSimulation(client: PublicClient, results: readonly StepResult[], unit = "ETH"): Promise<boolean> {
+export async function printSimulation(
+  client: PublicClient,
+  results: readonly StepResult[],
+  unit = "ETH",
+): Promise<boolean> {
   const gasPrice = await client.getGasPrice();
   let total = BigInt(0);
   let allOk = true;
@@ -262,9 +318,13 @@ export async function printSimulation(client: PublicClient, results: readonly St
     total += r.gasUsed;
     allOk &&= r.ok;
     const wait = r.step.waitBefore ? ` (after waiting ${r.step.waitBefore} s)` : "";
-    console.log(`  ${String(i + 1).padStart(2)}. ${r.ok ? "ok  " : "FAIL"} ${r.step.label}${wait}: gas ${fmtGas(r.gasUsed)}${r.ok ? "" : ` -> ${r.error}`}`);
+    console.log(
+      `  ${String(i + 1).padStart(2)}. ${r.ok ? "ok  " : "FAIL"} ${r.step.label}${wait}: gas ${fmtGas(r.gasUsed)}${r.ok ? "" : ` -> ${r.error}`}`,
+    );
   }
-  console.log(`  total gas ${fmtGas(total)}; at the current gas price (${formatEther(gasPrice, "gwei")} gwei) about ${formatEther(total * gasPrice)} ${unit}`);
+  console.log(
+    `  total gas ${fmtGas(total)}; at the current gas price (${formatEther(gasPrice, "gwei")} gwei) about ${formatEther(total * gasPrice)} ${unit}`,
+  );
   return allOk;
 }
 
@@ -280,10 +340,15 @@ export async function sendSteps(
   steps: readonly Step[],
   explorer = SEPOLIA_EXPLORER,
 ): Promise<TransactionReceipt[]> {
-  const wallet = createWalletClient({ account, chain, transport: http(chain.id === sepolia.id ? sepoliaRpc() : hederaRpc()) });
+  const wallet = createWalletClient({
+    account,
+    chain,
+    transport: http(chain.id === sepolia.id ? sepoliaRpc() : hederaRpc()),
+  });
   const receipts: TransactionReceipt[] = [];
   for (const s of steps) {
-    if (s.from.toLowerCase() !== account.address.toLowerCase()) fail(`step "${s.label}" is for ${s.from}, not ${account.address}`);
+    if (s.from.toLowerCase() !== account.address.toLowerCase())
+      fail(`step "${s.label}" is for ${s.from}, not ${account.address}`);
     let gas: bigint;
     try {
       gas = await client.estimateGas({ account, to: s.to, data: s.data, value: s.value });
@@ -294,11 +359,26 @@ export async function sendSteps(
     // Hedera's JSON-RPC relay: send legacy transactions priced at eth_gasPrice.
     const hash =
       chain.id === sepolia.id
-        ? await wallet.sendTransaction({ to: s.to, data: s.data, value: s.value, gas: gasLimit, chain })
-        : await wallet.sendTransaction({ to: s.to, data: s.data, value: s.value, gas: gasLimit, chain, type: "legacy", gasPrice: await client.getGasPrice() });
+        ? await wallet.sendTransaction({
+            to: s.to,
+            data: s.data,
+            value: s.value,
+            gas: gasLimit,
+            chain,
+          })
+        : await wallet.sendTransaction({
+            to: s.to,
+            data: s.data,
+            value: s.value,
+            gas: gasLimit,
+            chain,
+            type: "legacy",
+            gasPrice: await client.getGasPrice(),
+          });
     console.log(`  sent ${s.label}: ${txLink(hash, explorer)}`);
     const receipt = await client.waitForTransactionReceipt({ hash, timeout: 300_000 });
-    if (receipt.status !== "success") fail(`${s.label} reverted on chain: ${txLink(hash, explorer)}`);
+    if (receipt.status !== "success")
+      fail(`${s.label} reverted on chain: ${txLink(hash, explorer)}`);
     console.log(`    mined in block ${receipt.blockNumber}, gas ${fmtGas(receipt.gasUsed)}`);
     receipts.push(receipt);
   }

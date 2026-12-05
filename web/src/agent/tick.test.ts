@@ -1,7 +1,15 @@
 import { zeroAddress, type Hex } from "viem";
 import { beforeEach, describe, expect, it } from "vitest";
 import { generateKey } from "../lib/pq";
-import { decodeEnvelope, encodeEnvelope, recordHash, signRecord, verifyChain, ZERO_HASH, type Envelope } from "../lib/records";
+import {
+  decodeEnvelope,
+  encodeEnvelope,
+  recordHash,
+  signRecord,
+  verifyChain,
+  ZERO_HASH,
+  type Envelope,
+} from "../lib/records";
 import type { ActResult } from "./act";
 import type { MarketSummary, Trade, VaultState } from "./feeds";
 import type { EnvelopeEntry } from "./hcs-read";
@@ -61,7 +69,8 @@ function makeDeps(world: World, decision: unknown, over: Partial<TickDeps> = {})
       readMarket: async () => market,
       readVault: async () => vault,
       // 2 USDC per HBAR at the pool, 0.5 HBAR per USDC
-      quote: async ({ tokenIn, amountIn }) => (tokenIn === zeroAddress ? amountIn / 50n : amountIn * 50n),
+      quote: async ({ tokenIn, amountIn }) =>
+        tokenIn === zeroAddress ? amountIn / 50n : amountIn * 50n,
     },
     model: {
       decide: async (input) => {
@@ -72,14 +81,12 @@ function makeDeps(world: World, decision: unknown, over: Partial<TickDeps> = {})
     },
     hcs: {
       readLatest: async (n) =>
-        world.topic.slice(-n).map(
-          (envelope, i): EnvelopeEntry => ({
-            sequenceNumber: i,
-            lastSequenceNumber: i,
-            consensusTimestamp: `${envelope.r.ts}.0`,
-            envelope,
-          }),
-        ),
+        world.topic.slice(-n).map((envelope, i): EnvelopeEntry => ({
+          sequenceNumber: i,
+          lastSequenceNumber: i,
+          consensusTimestamp: `${envelope.r.ts}.0`,
+          envelope,
+        })),
       submit: async (env) => {
         submits++;
         if (world.failSubmit?.(submits)) throw new Error("INVALID_SIGNATURE");
@@ -128,13 +135,31 @@ describe("runTick", () => {
     expect(w.calls.rebalance).toHaveLength(1);
     const [trade, hash] = w.calls.rebalance[0];
     expect(hash).toBe(recordHash(w.topic[0].r));
-    expect(trade).toMatchObject({ tokenIn: zeroAddress, tokenOut: USDC, amountIn: 50n * ONE, minOut: ((50n * ONE) / 50n) * 9900n / 10000n });
+    expect(trade).toMatchObject({
+      tokenIn: zeroAddress,
+      tokenOut: USDC,
+      amountIn: 50n * ONE,
+      minOut: (((50n * ONE) / 50n) * 9900n) / 10000n,
+    });
     expect(w.topic.map((e) => e.r.kind)).toEqual(["decision", "outcome"]);
-    expect(w.topic[0].r.decision).toMatchObject({ action: "rebalance", mode: "rebalance", confidence: "0.80" });
-    expect(w.topic[1].r).toMatchObject({ status: "executed", tx: TX, ref: hash, prev: hash, seq: 1 });
+    expect(w.topic[0].r.decision).toMatchObject({
+      action: "rebalance",
+      mode: "rebalance",
+      confidence: "0.80",
+    });
+    expect(w.topic[1].r).toMatchObject({
+      status: "executed",
+      tx: TX,
+      ref: hash,
+      prev: hash,
+      seq: 1,
+    });
     expect(res.outcome.status).toBe("executed");
     // The model saw the holdings valued at the pool price and the remaining allowance.
-    expect(w.calls.decide[0]).toMatchObject({ holdings: { poolUsdcPerHbar: "2000000" }, policy: { remainingToday: (300n * ONE).toString() } });
+    expect(w.calls.decide[0]).toMatchObject({
+      holdings: { poolUsdcPerHbar: "2000000" },
+      policy: { remainingToday: (300n * ONE).toString() },
+    });
   });
 
   it("first record uses seq 0 and the zero prev; the chain verifies", async () => {
@@ -151,7 +176,9 @@ describe("runTick", () => {
     await runTick(makeDeps(w, sellHbar(50n * ONE)));
     await runTick(makeDeps(w, { ...sellHbar(0n), action: "hold" }, { nowSec: () => NOW + 700 }));
     expect(w.topic.map((e) => e.r.seq)).toEqual([0, 1, 2, 3]);
-    expect(verifyChain(w.topic, keys.publicKey).every((c) => c.sigOk && c.prevOk && c.seqOk)).toBe(true);
+    expect(verifyChain(w.topic, keys.publicKey).every((c) => c.sigOk && c.prevOk && c.seqOk)).toBe(
+      true,
+    );
   });
 
   it("propose: above maxPerTrade goes to the owner", async () => {
@@ -175,14 +202,20 @@ describe("runTick", () => {
     const w = newWorld();
     await runTick(makeDeps(w, sellHbar(901n * ONE)));
     expect(w.calls.rebalance.length + w.calls.propose.length).toBe(0);
-    expect(w.topic[0].r.decision).toMatchObject({ action: "invalid", reason: expect.stringContaining("exceeds HBAR balance") });
+    expect(w.topic[0].r.decision).toMatchObject({
+      action: "invalid",
+      reason: expect.stringContaining("exceeds HBAR balance"),
+    });
     expect(w.topic[1].r).toMatchObject({ status: "invalid" });
   });
 
   it("model error (thrown or reported) is a failed tick, recorded, nothing sent", async () => {
     const w = newWorld();
     await runTick(makeDeps(w, new Error("529 overloaded")));
-    expect(w.topic[0].r.decision).toMatchObject({ action: "error", reason: "model error: 529 overloaded" });
+    expect(w.topic[0].r.decision).toMatchObject({
+      action: "error",
+      reason: "model error: 529 overloaded",
+    });
     expect(w.topic[1].r).toMatchObject({ status: "failed", reason: "model error: 529 overloaded" });
     const w2 = newWorld();
     await runTick(makeDeps(w2, { modelError: "model refused" }));
@@ -200,7 +233,12 @@ describe("runTick", () => {
     expect(res.status).toBe("read_failed");
     expect(w.calls.decide).toHaveLength(0);
     expect(w.topic).toHaveLength(1);
-    expect(w.topic[0].r).toMatchObject({ kind: "outcome", seq: 0, status: "failed", reason: "read failed: hashio 429" });
+    expect(w.topic[0].r).toMatchObject({
+      kind: "outcome",
+      seq: 0,
+      status: "failed",
+      reason: "read failed: hashio 429",
+    });
     expect(w.topic[0].r.ref).toBeUndefined();
   });
 
@@ -209,7 +247,9 @@ describe("runTick", () => {
     const deps = makeDeps(w, { ...sellHbar(0n), action: "hold" });
     deps.feeds.readVault = async () => ({ ...vault, agentExpiry: Number(2n ** 64n - 1n) });
     expect((await runTick(deps)).status).toBe("done");
-    expect((w.topic[0].r.inputs as { policy: { agentExpiry: string } }).policy.agentExpiry).toBe("18446744073709552000");
+    expect((w.topic[0].r.inputs as { policy: { agentExpiry: string } }).policy.agentExpiry).toBe(
+      "18446744073709552000",
+    );
   });
 
   it("HCS failure on the decision: no action, nothing else written", async () => {
@@ -272,7 +312,10 @@ describe("runTick", () => {
     const w = newWorld();
     const deps = makeDeps(w, { ...sellHbar(0n), action: "hold" });
     await runTick(deps);
-    const lagging = { ...deps, hcs: { ...deps.hcs, readLatest: async () => [] as EnvelopeEntry[] } };
+    const lagging = {
+      ...deps,
+      hcs: { ...deps.hcs, readLatest: async () => [] as EnvelopeEntry[] },
+    };
     await runTick(lagging);
     expect(w.topic.map((e) => e.r.seq)).toEqual([0, 1, 2, 3]);
     expect(verifyChain(w.topic, keys.publicKey).every((c) => c.prevOk)).toBe(true);

@@ -40,7 +40,9 @@ if (present.length === NAMES.length) {
   process.exit(0);
 }
 if (present.length > 0) {
-  console.error(`${envFile} defines ${present.join(", ")} but not the other key. Refusing to generate a mismatched pair; fix the file by hand.`);
+  console.error(
+    `${envFile} defines ${present.join(", ")} but not the other key. Refusing to generate a mismatched pair; fix the file by hand.`,
+  );
   process.exit(1);
 }
 
@@ -51,7 +53,11 @@ const pkHash = keccak256(ml.publicKey);
 
 const existing = existsSync(envFile) ? readFileSync(envFile, "utf8") : "";
 const sep = existing.length > 0 && !existing.endsWith("\n") ? "\n" : "";
-appendFileSync(envFile, `${sep}AGENT_ECDSA_PRIVATE_KEY=${ecdsa}\nAGENT_MLDSA_SECRET_KEY=${toBase64(ml.secretKey)}\n`, { mode: 0o600 });
+appendFileSync(
+  envFile,
+  `${sep}AGENT_ECDSA_PRIVATE_KEY=${ecdsa}\nAGENT_MLDSA_SECRET_KEY=${toBase64(ml.secretKey)}\n`,
+  { mode: 0o600 },
+);
 
 writeFileSync(
   publicFile,
@@ -61,4 +67,6 @@ writeFileSync(
 console.log(`agent address:        ${address}`);
 console.log(`ML-DSA-65 pubkey hash: ${pkHash} (keccak256 of the raw key)`);
 console.log(`appended ${NAMES.join(", ")} to ${envFile}; public key written to ${publicFile}`);
-console.log("Next: fund the agent address from the Hedera testnet faucet (creates the account), then set HEDERA_OPERATOR_ID or let the agent resolve it from the mirror node.");
+console.log(
+  "Next: fund the agent address from the Hedera testnet faucet (creates the account), then set HEDERA_OPERATOR_ID or let the agent resolve it from the mirror node.",
+);

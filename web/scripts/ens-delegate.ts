@@ -15,7 +15,17 @@ import { normalize } from "viem/ens";
 import { keyResource, setterFor } from "../src/lib/ens/build";
 import { RESOLVER_ROLES, permissionedResolverAbi } from "../src/lib/ens/contracts";
 import { AGENT_CONTEXT_RECORD, PQ_KEY_RECORD, agentEndpointKey } from "../src/lib/ensip";
-import { args, describeSigner, fail, printSimulation, sendSteps, sepoliaPublic, signerFromEnv, simulateSteps, type Step } from "./ens-lib";
+import {
+  args,
+  describeSigner,
+  fail,
+  printSimulation,
+  sendSteps,
+  sepoliaPublic,
+  signerFromEnv,
+  simulateSteps,
+  type Step,
+} from "./ens-lib";
 import { exactResolver, stepGrantTextSetter } from "./ens-steps";
 
 const AGENT_WRITABLE_TEXT_KEYS = [AGENT_CONTEXT_RECORD, agentEndpointKey("web")] as const;
@@ -23,7 +33,9 @@ const AGENT_WRITABLE_TEXT_KEYS = [AGENT_CONTEXT_RECORD, agentEndpointKey("web")]
 async function main() {
   const a = args({ name: { type: "string" }, "agent-address": { type: "string" } });
   if (a.help || !a.name || !a["agent-address"]) {
-    console.log("usage: tsx scripts/ens-delegate.ts --name <agent name> --agent-address 0x… [--dry-run]");
+    console.log(
+      "usage: tsx scripts/ens-delegate.ts --name <agent name> --agent-address 0x… [--dry-run]",
+    );
     process.exit(a.help ? 0 : 1);
   }
   if (!isAddress(a["agent-address"], { strict: false })) fail("--agent-address is not an address");
@@ -33,7 +45,9 @@ async function main() {
   const client = sepoliaPublic();
   const signer = signerFromEnv("ENS_OWNER_PRIVATE_KEY", dryRun);
   const owner = signer.account.address;
-  console.log(`Delegate ${AGENT_WRITABLE_TEXT_KEYS.join(", ")} on ${name} to ${agent}${dryRun ? " [dry run: nothing is sent]" : ""}`);
+  console.log(
+    `Delegate ${AGENT_WRITABLE_TEXT_KEYS.join(", ")} on ${name} to ${agent}${dryRun ? " [dry run: nothing is sent]" : ""}`,
+  );
   console.log(`  ${describeSigner("owner", "ENS_OWNER_PRIVATE_KEY", signer)}`);
 
   const resolver = await exactResolver(client, name);
@@ -51,8 +65,15 @@ async function main() {
     if (resource !== keyResource(key) || roleBitmap !== RESOLVER_ROLES.SET_TEXT) {
       fail(`decodeSetter mismatch for ${key}: resource ${resource}, roles ${roleBitmap}`);
     }
-    const has = await client.readContract({ address: resolver, abi: permissionedResolverAbi, functionName: "hasRoles", args: [resource, RESOLVER_ROLES.SET_TEXT, agent] });
-    console.log(`  ${key}: resource ${resource}; agent ${has ? "already has" : "lacks"} ROLE_SET_TEXT`);
+    const has = await client.readContract({
+      address: resolver,
+      abi: permissionedResolverAbi,
+      functionName: "hasRoles",
+      args: [resource, RESOLVER_ROLES.SET_TEXT, agent],
+    });
+    console.log(
+      `  ${key}: resource ${resource}; agent ${has ? "already has" : "lacks"} ROLE_SET_TEXT`,
+    );
     if (!has) steps.push(stepGrantTextSetter(owner, resolver, key, agent));
   }
   const pqHas = await client.readContract({
@@ -61,7 +82,9 @@ async function main() {
     functionName: "hasRoles",
     args: [keyResource(PQ_KEY_RECORD("ML-DSA-65")), RESOLVER_ROLES.SET_DATA, agent],
   });
-  console.log(`  ${PQ_KEY_RECORD("ML-DSA-65")}: agent ${pqHas ? "HAS (unexpected)" : "has no"} ROLE_SET_DATA (owner-only, as intended)`);
+  console.log(
+    `  ${PQ_KEY_RECORD("ML-DSA-65")}: agent ${pqHas ? "HAS (unexpected)" : "has no"} ROLE_SET_DATA (owner-only, as intended)`,
+  );
 
   if (steps.length === 0) {
     console.log("  nothing to do.");

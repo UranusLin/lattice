@@ -7,9 +7,7 @@
     "network": "testnet",
     "topicId": "0.0.0"
   },
-  "paymentTokens": [
-    "0x0000000000000000000000000000000000001549"
-  ],
+  "paymentTokens": ["0x0000000000000000000000000000000000001549"],
   "erc8004": {
     "name": "treasurer.latticefleet.eth",
     "description": "Lattice treasury agent. ENS: treasurer.latticefleet.eth"

@@ -24,7 +24,12 @@ export type PqSizes = { publicKey: number; secretKey: number; signature: number;
 function sizesOf(alg: PqAlg): PqSizes {
   const l = IMPL[alg].lengths;
   const { publicKey, secretKey, signature, seed } = l;
-  if (publicKey === undefined || secretKey === undefined || signature === undefined || seed === undefined) {
+  if (
+    publicKey === undefined ||
+    secretKey === undefined ||
+    signature === undefined ||
+    seed === undefined
+  ) {
     throw new Error(`@noble/post-quantum did not report lengths for ${alg}`);
   }
   return { publicKey, secretKey, signature, seed };
@@ -46,7 +51,10 @@ function impl(alg: PqAlg) {
 }
 
 /** Generate a key pair. A 32-byte seed makes it deterministic. */
-export function generateKey(alg: PqAlg, seed?: Uint8Array): { publicKey: Uint8Array; secretKey: Uint8Array } {
+export function generateKey(
+  alg: PqAlg,
+  seed?: Uint8Array,
+): { publicKey: Uint8Array; secretKey: Uint8Array } {
   const d = impl(alg);
   if (seed !== undefined && seed.length !== PQ_SIZES[alg].seed) {
     throw new Error(`${alg} seed must be ${PQ_SIZES[alg].seed} bytes`);
@@ -65,7 +73,12 @@ export function sign(alg: PqAlg, secretKey: Uint8Array, message: Uint8Array): Ui
 }
 
 /** Never throws: any malformed input returns false. */
-export function verify(alg: PqAlg, publicKey: Uint8Array, message: Uint8Array, signature: Uint8Array): boolean {
+export function verify(
+  alg: PqAlg,
+  publicKey: Uint8Array,
+  message: Uint8Array,
+  signature: Uint8Array,
+): boolean {
   try {
     if (!isPqAlg(alg)) return false;
     const s = PQ_SIZES[alg];

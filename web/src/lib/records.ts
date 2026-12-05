@@ -13,7 +13,15 @@
  *   present as undefined (an explicit undefined throws).
  */
 import { keccak256, stringToBytes } from "viem";
-import { fromBase64, isPqAlg, PQ_SIZES, sign as pqSign, toBase64, verify as pqVerify, type PqAlg } from "./pq";
+import {
+  fromBase64,
+  isPqAlg,
+  PQ_SIZES,
+  sign as pqSign,
+  toBase64,
+  verify as pqVerify,
+  type PqAlg,
+} from "./pq";
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
@@ -58,7 +66,9 @@ function canon(value: unknown, path: string, stack: Set<object>): string {
       return JSON.stringify(value);
     case "number":
       if (!Number.isSafeInteger(value)) {
-        throw new CanonicalizeError(`${path}: numbers must be safe integers (use strings for amounts), got ${value}`);
+        throw new CanonicalizeError(
+          `${path}: numbers must be safe integers (use strings for amounts), got ${value}`,
+        );
       }
       return Object.is(value, -0) ? "0" : String(value);
     case "object": {
@@ -74,7 +84,8 @@ function canon(value: unknown, path: string, stack: Set<object>): string {
         out = `[${parts.join(",")}]`;
       } else {
         if (!isPlainObject(value)) throw new CanonicalizeError(`${path}: not a plain object`);
-        if (Object.getOwnPropertySymbols(value).length > 0) throw new CanonicalizeError(`${path}: symbol keys`);
+        if (Object.getOwnPropertySymbols(value).length > 0)
+          throw new CanonicalizeError(`${path}: symbol keys`);
         const obj = value as Record<string, unknown>;
         const keys = Object.keys(obj).sort();
         out = `{${keys.map((k) => `${JSON.stringify(k)}:${canon(obj[k], `${path}.${k}`, stack)}`).join(",")}}`;
@@ -101,7 +112,20 @@ const utf8 = (s: string) => stringToBytes(s);
 
 // ---------------------------------------------------------------- record validation
 
-const RECORD_KEYS = new Set(["v", "kind", "agent", "seq", "ts", "prev", "inputs", "decision", "tx", "status", "reason", "ref"]);
+const RECORD_KEYS = new Set([
+  "v",
+  "kind",
+  "agent",
+  "seq",
+  "ts",
+  "prev",
+  "inputs",
+  "decision",
+  "tx",
+  "status",
+  "reason",
+  "ref",
+]);
 const HASH_RE = /^0x[0-9a-f]{64}$/;
 
 export class RecordFormatError extends Error {
@@ -117,21 +141,25 @@ export function assertRecord(r: unknown): asserts r is AgentRecord {
   const fail = (m: string): never => {
     throw new RecordFormatError(m);
   };
-  if (typeof r !== "object" || r === null || Array.isArray(r) || !isPlainObject(r)) fail("record must be an object");
+  if (typeof r !== "object" || r === null || Array.isArray(r) || !isPlainObject(r))
+    fail("record must be an object");
   const o = r as Record<string, unknown>;
   for (const k of Object.keys(o)) if (!RECORD_KEYS.has(k)) fail(`unknown record key: ${k}`);
   for (const k of Object.keys(o)) {
-    if (o[k] === undefined || o[k] === null) fail(`record key ${k} is ${String(o[k])} (omit it instead)`);
+    if (o[k] === undefined || o[k] === null)
+      fail(`record key ${k} is ${String(o[k])} (omit it instead)`);
   }
   if (o.v !== 1) fail("v must be 1");
   if (o.kind !== "decision" && o.kind !== "outcome") fail("kind must be decision or outcome");
   if (typeof o.agent !== "string" || o.agent.length === 0) fail("agent must be a non-empty string");
   if (!isNonNegInt(o.seq)) fail("seq must be a non-negative integer");
   if (!isNonNegInt(o.ts)) fail("ts must be a non-negative integer");
-  if (typeof o.prev !== "string" || !HASH_RE.test(o.prev)) fail("prev must be 0x + 64 lowercase hex");
+  if (typeof o.prev !== "string" || !HASH_RE.test(o.prev))
+    fail("prev must be 0x + 64 lowercase hex");
   if (o.seq === 0 && o.prev !== ZERO_HASH) fail("prev must be zero for seq 0");
   for (const k of ["tx", "ref"] as const) {
-    if (k in o && (typeof o[k] !== "string" || !HASH_RE.test(o[k] as string))) fail(`${k} must be 0x + 64 lowercase hex`);
+    if (k in o && (typeof o[k] !== "string" || !HASH_RE.test(o[k] as string)))
+      fail(`${k} must be 0x + 64 lowercase hex`);
   }
   for (const k of ["status", "reason"] as const) {
     if (k in o && typeof o[k] !== "string") fail(`${k} must be a string`);
@@ -192,14 +220,19 @@ export class EnvelopeDecodeError extends Error {
 }
 
 function assertEnvelope(v: unknown): asserts v is Envelope {
-  if (typeof v !== "object" || v === null || Array.isArray(v)) throw new EnvelopeDecodeError("shape", "envelope must be an object");
+  if (typeof v !== "object" || v === null || Array.isArray(v))
+    throw new EnvelopeDecodeError("shape", "envelope must be an object");
   const o = v as Record<string, unknown>;
   const keys = Object.keys(o).sort();
   if (keys.length !== 3 || keys[0] !== "alg" || keys[1] !== "r" || keys[2] !== "sig") {
-    throw new EnvelopeDecodeError("shape", `envelope keys must be exactly alg, r, sig; got ${keys.join(",")}`);
+    throw new EnvelopeDecodeError(
+      "shape",
+      `envelope keys must be exactly alg, r, sig; got ${keys.join(",")}`,
+    );
   }
   if (!isPqAlg(o.alg)) throw new EnvelopeDecodeError("alg", `unsupported alg: ${String(o.alg)}`);
-  if (typeof o.sig !== "string") throw new EnvelopeDecodeError("sig", "sig must be a base64 string");
+  if (typeof o.sig !== "string")
+    throw new EnvelopeDecodeError("sig", "sig must be a base64 string");
   let sig: Uint8Array;
   try {
     sig = fromBase64(o.sig);
@@ -207,7 +240,10 @@ function assertEnvelope(v: unknown): asserts v is Envelope {
     throw new EnvelopeDecodeError("sig", "sig is not canonical base64");
   }
   if (sig.length !== PQ_SIZES[o.alg].signature) {
-    throw new EnvelopeDecodeError("sig", `sig must be ${PQ_SIZES[o.alg].signature} bytes for ${o.alg}`);
+    throw new EnvelopeDecodeError(
+      "sig",
+      `sig must be ${PQ_SIZES[o.alg].signature} bytes for ${o.alg}`,
+    );
   }
   try {
     assertRecord(o.r);

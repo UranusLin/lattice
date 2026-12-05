@@ -25,4 +25,5 @@ if (a.out) {
 } else {
   console.log(JSON.stringify(file, null, 2));
 }
-if (file.registrations.length === 0) console.error("note: erc8004.agentId is not set yet, so `registrations` is empty");
+if (file.registrations.length === 0)
+  console.error("note: erc8004.agentId is not set yet, so `registrations` is empty");

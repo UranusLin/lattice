@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { addressToEntityId, entityIdToAddress, formatUnitsStr, tinybarsToWei, toAddress, weiToTinybars } from "./hedera";
+import {
+  addressToEntityId,
+  entityIdToAddress,
+  formatUnitsStr,
+  tinybarsToWei,
+  toAddress,
+  weiToTinybars,
+} from "./hedera";
 import { addresses } from "./addresses";
 
 describe("units", () => {
@@ -20,11 +27,17 @@ describe("units", () => {
 
 describe("ids", () => {
   it("maps 0.0.x to long-zero addresses and back", () => {
-    expect(entityIdToAddress("0.0.5449").toLowerCase()).toBe("0x0000000000000000000000000000000000001549");
-    expect(entityIdToAddress("0.0.15058").toLowerCase()).toBe("0x0000000000000000000000000000000000003ad2");
+    expect(entityIdToAddress("0.0.5449").toLowerCase()).toBe(
+      "0x0000000000000000000000000000000000001549",
+    );
+    expect(entityIdToAddress("0.0.15058").toLowerCase()).toBe(
+      "0x0000000000000000000000000000000000003ad2",
+    );
     expect(addressToEntityId("0x0000000000000000000000000000000000159398")).toBe("0.0.1414040");
     expect(addressToEntityId("0x59bC155EB6c6C415fE43255aF66EcF0523c92B4a")).toBeNull();
-    expect(toAddress("0.0.1390002").toLowerCase()).toBe("0x00000000000000000000000000000000001535b2");
+    expect(toAddress("0.0.1390002").toLowerCase()).toBe(
+      "0x00000000000000000000000000000000001535b2",
+    );
     expect(() => entityIdToAddress("5449")).toThrow();
   });
 

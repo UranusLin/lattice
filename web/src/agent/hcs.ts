@@ -2,7 +2,13 @@
  * Writes agent envelopes to the HCS topic with @hiero-ledger/sdk. Server / script only.
  * The browser path is hcs-read.ts.
  */
-import { AccountId, Client, PrivateKey, TopicId, TopicMessageSubmitTransaction } from "@hiero-ledger/sdk";
+import {
+  AccountId,
+  Client,
+  PrivateKey,
+  TopicId,
+  TopicMessageSubmitTransaction,
+} from "@hiero-ledger/sdk";
 import { encodeEnvelope, type Envelope } from "../lib/records";
 
 /** HCS chunk size limit (bytes). */
@@ -19,7 +25,10 @@ export type HcsConfig = {
 
 export function hederaClient(cfg: Pick<HcsConfig, "operatorId" | "operatorKeyHex">): Client {
   const client = Client.forTestnet();
-  client.setOperator(AccountId.fromString(cfg.operatorId), PrivateKey.fromStringECDSA(cfg.operatorKeyHex.replace(/^0x/, "")));
+  client.setOperator(
+    AccountId.fromString(cfg.operatorId),
+    PrivateKey.fromStringECDSA(cfg.operatorKeyHex.replace(/^0x/, "")),
+  );
   return client;
 }
 
@@ -47,7 +56,11 @@ export async function submitEnvelope(cfg: HcsConfig, envelope: Envelope): Promis
     for (const r of responses) receipts.push(await r.getReceipt(client)); // throws on a non-SUCCESS status
     const seq = receipts[0].topicSequenceNumber;
     if (seq === null) throw new Error("HCS receipt has no sequence number");
-    return { sequenceNumber: seq.toNumber(), transactionId: responses[0].transactionId.toString(), chunks: responses.length };
+    return {
+      sequenceNumber: seq.toNumber(),
+      transactionId: responses[0].transactionId.toString(),
+      chunks: responses.length,
+    };
   } finally {
     client.close();
   }

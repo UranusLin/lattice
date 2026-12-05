@@ -36,7 +36,8 @@ export function vaultAddress(): Address {
 function agentPrivateKey(): Hex {
   const k = need("AGENT_ECDSA_PRIVATE_KEY");
   const hex = (k.startsWith("0x") ? k : `0x${k}`) as Hex;
-  if (!/^0x[0-9a-fA-F]{64}$/.test(hex)) throw new ConfigError("AGENT_ECDSA_PRIVATE_KEY must be 32 bytes hex");
+  if (!/^0x[0-9a-fA-F]{64}$/.test(hex))
+    throw new ConfigError("AGENT_ECDSA_PRIVATE_KEY must be 32 bytes hex");
   return hex;
 }
 
@@ -56,7 +57,8 @@ export async function buildTickDeps(): Promise<TickDeps> {
   const topic = topicId();
   const agentName = need("AGENT_ENS_NAME");
   const sk = fromBase64(need("AGENT_MLDSA_SECRET_KEY"));
-  if (sk.length !== PQ_SIZES["ML-DSA-65"].secretKey) throw new ConfigError("AGENT_MLDSA_SECRET_KEY is not an ML-DSA-65 secret key");
+  if (sk.length !== PQ_SIZES["ML-DSA-65"].secretKey)
+    throw new ConfigError("AGENT_MLDSA_SECRET_KEY is not an ML-DSA-65 secret key");
   const opId = await operatorId(pk);
   const nowSec = () => Math.floor(Date.now() / 1000);
   return {
@@ -65,14 +67,19 @@ export async function buildTickDeps(): Promise<TickDeps> {
     fee,
     nowSec,
     feeds: {
-      readMarket: () => readMarket(chainlinkReader(client, a.chainlinkHbarUsd), { nowSec: nowSec(), feed: a.chainlinkHbarUsd }),
+      readMarket: () =>
+        readMarket(chainlinkReader(client, a.chainlinkHbarUsd), {
+          nowSec: nowSec(),
+          feed: a.chainlinkHbarUsd,
+        }),
       readVault: () => readVault(client, vault, { usdc: a.usdc, nowSec: nowSec() }),
       quote: (args) => quote(client, args),
     },
     model: claudeModel(),
     hcs: {
       readLatest: (n) => readEnvelopes(topic, { order: "desc", limit: n }),
-      submit: (env) => submitEnvelope({ operatorId: opId, operatorKeyHex: pk, topicId: topic }, env),
+      submit: (env) =>
+        submitEnvelope({ operatorId: opId, operatorKeyHex: pk, topicId: topic }, env),
     },
     act: vaultActor({ client, vault, privateKey: pk }),
     sign: (record) => signRecord(record, "ML-DSA-65", sk),

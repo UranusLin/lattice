@@ -39,8 +39,10 @@ async function main(): Promise<void> {
   loadEnv();
   const dryRun = parseArgs().flags.has("dry-run");
   const alg = pqLevel();
-  const owner: OwnerKey = existsSync(OWNER_KEY_FILE) || !dryRun ? loadOwnerKey() : { alg, ...generateKey(alg) };
-  if (!existsSync(OWNER_KEY_FILE)) console.log("dry run without an owner key file: using a throwaway key");
+  const owner: OwnerKey =
+    existsSync(OWNER_KEY_FILE) || !dryRun ? loadOwnerKey() : { alg, ...generateKey(alg) };
+  if (!existsSync(OWNER_KEY_FILE))
+    console.log("dry run without an owner key file: using a throwaway key");
   if (owner.alg !== alg) throw new Error(`owner key is ${owner.alg} but PQ_LEVEL is ${alg}`);
   const pub = publicClient();
   const { wallet, account } = walletFor("DEPLOYER_PRIVATE_KEY", dryRun);
@@ -52,10 +54,14 @@ async function main(): Promise<void> {
   const keyHash = expandedKeyHash(expanded);
   const parts = chunk(expanded, CHUNK);
   const price = await gasPrice(pub);
-  console.log(`${alg} expanded key ${expanded.length} B, hash ${keyHash}, ${parts.length} chunks of <= ${CHUNK} B`);
+  console.log(
+    `${alg} expanded key ${expanded.length} B, hash ${keyHash}, ${parts.length} chunks of <= ${CHUNK} B`,
+  );
 
   if (state.keystore?.keyHash && state.keystore.keyHash !== keyHash) {
-    throw new Error(`state has a key store for another key (${state.keystore.keyHash}); refusing to mix`);
+    throw new Error(
+      `state has a key store for another key (${state.keystore.keyHash}); refusing to mix`,
+    );
   }
 
   const deployData = encodeDeployData({
@@ -67,8 +73,12 @@ async function main(): Promise<void> {
   if (dryRun) {
     const g = await pub.estimateGas({ data: deployData, account: account?.address });
     console.log(`  MlDsaKeyStore deploy: estimate ${g} gas = ${weibarsToHbar(g * price)} HBAR`);
-    console.log(`  appends: ${parts.map((p) => p.length).join(" + ")} B; cannot be estimated before the store exists`);
-    console.log(`  (forge measured ~2.65M gas per 12,000 B chunk, ~0.57M for 2,112 B, ~2.07M for 9,216 B; seal ~72k)`);
+    console.log(
+      `  appends: ${parts.map((p) => p.length).join(" + ")} B; cannot be estimated before the store exists`,
+    );
+    console.log(
+      `  (forge measured ~2.65M gas per 12,000 B chunk, ~0.57M for 2,112 B, ~2.07M for 9,216 B; seal ~72k)`,
+    );
     return;
   }
 
@@ -87,23 +97,40 @@ async function main(): Promise<void> {
     writeState(state);
   }
   await assertCodeSize(pub, store, storeArt.deployedSize, "MlDsaKeyStore");
-  if ((await read<Hex>(store, "keyHash")) !== keyHash) throw new Error("on-chain keyHash differs from the owner key");
+  if ((await read<Hex>(store, "keyHash")) !== keyHash)
+    throw new Error("on-chain keyHash differs from the owner key");
 
   // 5. appends (resume from the on-chain length)
   if (!(await read<boolean>(store, "isSealed"))) {
     let onChain = Number(await read<number>(store, "length"));
     for (let i = 0, off = 0; i < parts.length; off += parts[i].length, i++) {
       if (off < onChain) continue;
-      if (off !== onChain) throw new Error(`on-chain length ${onChain} is not on a ${CHUNK}-byte chunk boundary`);
-      const data = encodeFunctionData({ abi: storeArt.abi, functionName: "append", args: [bytesToHex(parts[i])] });
-      await send(c, { label: `append chunk ${i + 1}/${parts.length} (${parts[i].length} B)`, to: store, data }, rec);
+      if (off !== onChain)
+        throw new Error(`on-chain length ${onChain} is not on a ${CHUNK}-byte chunk boundary`);
+      const data = encodeFunctionData({
+        abi: storeArt.abi,
+        functionName: "append",
+        args: [bytesToHex(parts[i])],
+      });
+      await send(
+        c,
+        { label: `append chunk ${i + 1}/${parts.length} (${parts[i].length} B)`, to: store, data },
+        rec,
+      );
       onChain += parts[i].length;
     }
     // 6. seal
     const data = encodeFunctionData({ abi: storeArt.abi, functionName: "seal" });
     await send(c, { label: "seal MlDsaKeyStore", to: store, data }, rec);
   } else console.log("key store already sealed");
-  state.keystore = { ...state.keystore, alg, address: store, keyHash, length: expanded.length, sealed: true };
+  state.keystore = {
+    ...state.keystore,
+    alg,
+    address: store,
+    keyHash,
+    length: expanded.length,
+    sealed: true,
+  };
   writeState(state);
 
   // self-test through the adapter
@@ -113,12 +140,21 @@ async function main(): Promise<void> {
   const sig = ownerSign(owner, digest);
   const tampered = `${sig.slice(0, 100)}${sig[100] === "0" ? "1" : "0"}${sig.slice(101)}` as Hex;
   const verify = (s: Hex) =>
-    pub.readContract({ address: adapter, abi: adapterArt.abi, functionName: "verify", args: [store, digest, s] });
+    pub.readContract({
+      address: adapter,
+      abi: adapterArt.abi,
+      functionName: "verify",
+      args: [store, digest, s],
+    });
   const ok = await verify(sig);
   const bad = await verify(tampered);
   const g = await pub.estimateGas({
     to: adapter,
-    data: encodeFunctionData({ abi: adapterArt.abi, functionName: "verify", args: [store, digest, sig] }),
+    data: encodeFunctionData({
+      abi: adapterArt.abi,
+      functionName: "verify",
+      args: [store, digest, sig],
+    }),
   });
   console.log(`self-test: valid -> ${ok}, tampered -> ${bad}; adapter.verify estimate ${g} gas`);
   if (ok !== true || bad !== false) throw new Error("on-chain self-test FAILED");

@@ -30,7 +30,10 @@ export function agentRegistryId(chainId: number, registry: string): string {
 }
 
 /** ERC-7930 of the Hedera testnet IdentityRegistry, used in the ENSIP-25 key. */
-export const HEDERA_REGISTRY_7930 = encodeEvm(ERC8004_HEDERA_TESTNET.chainId, ERC8004_HEDERA_TESTNET.identityRegistry);
+export const HEDERA_REGISTRY_7930 = encodeEvm(
+  ERC8004_HEDERA_TESTNET.chainId,
+  ERC8004_HEDERA_TESTNET.identityRegistry,
+);
 
 export function agentUri(cfg: Pick<EnsConfig, "siteUrl">): string {
   return `${cfg.siteUrl.replace(/\/+$/, "")}/agent.json`;
@@ -54,10 +57,14 @@ export function renderRegistrationFile(cfg: EnsConfig): RegistrationFile {
   if (cfg.erc8004.image) file.image = cfg.erc8004.image;
   if (cfg.erc8004.agentId !== undefined) {
     const id = Number(cfg.erc8004.agentId);
-    if (!Number.isSafeInteger(id)) throw new Error(`agent id too large for JSON number: ${cfg.erc8004.agentId}`);
+    if (!Number.isSafeInteger(id))
+      throw new Error(`agent id too large for JSON number: ${cfg.erc8004.agentId}`);
     file.registrations.push({
       agentId: id,
-      agentRegistry: agentRegistryId(ERC8004_HEDERA_TESTNET.chainId, ERC8004_HEDERA_TESTNET.identityRegistry),
+      agentRegistry: agentRegistryId(
+        ERC8004_HEDERA_TESTNET.chainId,
+        ERC8004_HEDERA_TESTNET.identityRegistry,
+      ),
     });
   }
   return file;

@@ -38,7 +38,9 @@ const pub = publicClient();
 const { wallet, account } = walletFor("DEPLOYER_PRIVATE_KEY", dryRun);
 const state = readState();
 if (state.pq?.alg && state.pq.alg !== alg) {
-  throw new Error(`state has a ${state.pq.alg} stack; PQ_LEVEL is ${alg}. Use a fresh state file to switch levels.`);
+  throw new Error(
+    `state has a ${state.pq.alg} stack; PQ_LEVEL is ${alg}. Use a fresh state file to switch levels.`,
+  );
 }
 const pq: NonNullable<State["pq"]> = { ...state.pq, alg };
 state.pq = pq;
@@ -56,7 +58,9 @@ async function has(addr: Address | undefined): Promise<boolean> {
 
 async function main(): Promise<void> {
   const price = await gasPrice(pub);
-  console.log(`Hedera testnet, ${alg}, gas price ${price / 10n ** 10n} tinybars/gas${dryRun ? ", DRY RUN" : ""}`);
+  console.log(
+    `Hedera testnet, ${alg}, gas price ${price / 10n ** 10n} tinybars/gas${dryRun ? ", DRY RUN" : ""}`,
+  );
 
   if (dryRun) {
     // Estimates through the relay (served by the mirror node). The verifier's constructor reverts unless the helper
@@ -104,12 +108,17 @@ async function main(): Promise<void> {
   const helperAddr = pq.helper as Address;
   await assertCodeSize(pub, helperAddr, helper.runtimeSize, "F1600 helper");
   const code = await pub.getCode({ address: helperAddr });
-  if (!code || keccak256(code) !== F1600_CODEHASH) throw new Error("F1600 helper code hash mismatch");
+  if (!code || keccak256(code) !== F1600_CODEHASH)
+    throw new Error("F1600 helper code hash mismatch");
 
   // 2. verifier
   if (await has(pq.verifier)) console.log(`verifier already at ${pq.verifier}`);
   else {
-    const data = encodeDeployData({ abi: verifierArt.abi, bytecode: verifierArt.bytecode, args: [helperAddr] });
+    const data = encodeDeployData({
+      abi: verifierArt.abi,
+      bytecode: verifierArt.bytecode,
+      args: [helperAddr],
+    });
     const r = await send(c, { label: `deploy ${alg} verifier`, data }, rec);
     pq.verifier = r.receipt.contractAddress ?? undefined;
     writeState(state);
@@ -119,7 +128,11 @@ async function main(): Promise<void> {
   // 3. adapter
   if (await has(pq.adapter)) console.log(`adapter already at ${pq.adapter}`);
   else {
-    const data = encodeDeployData({ abi: adapterArt.abi, bytecode: adapterArt.bytecode, args: [pq.verifier] });
+    const data = encodeDeployData({
+      abi: adapterArt.abi,
+      bytecode: adapterArt.bytecode,
+      args: [pq.verifier],
+    });
     const r = await send(c, { label: "deploy MlDsaVerifierAdapter", data }, rec);
     pq.adapter = r.receipt.contractAddress ?? undefined;
     writeState(state);

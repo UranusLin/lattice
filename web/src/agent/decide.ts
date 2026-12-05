@@ -40,8 +40,15 @@ export type DecisionInput = {
     /** percent */
     hbarSharePct: string;
   };
-  band: { regime: string; lowPct: string; centrePct: string; highPct: string; deviationPct: string };
-  suggestion: { action: "hold" } | { action: "rebalance"; sell: Asset; buy: Asset; amountIn: string };
+  band: {
+    regime: string;
+    lowPct: string;
+    centrePct: string;
+    highPct: string;
+    deviationPct: string;
+  };
+  suggestion:
+    { action: "hold" } | { action: "rebalance"; sell: Asset; buy: Asset; amountIn: string };
   policy: {
     /** tinybars of HBAR value */
     maxPerTrade: string;
@@ -84,14 +91,26 @@ export const DECISION_JSON_SCHEMA = {
   additionalProperties: false,
   required: ["action", "sell", "buy", "amountIn", "rationale", "confidence"],
   properties: {
-    action: { type: "string", enum: ["hold", "rebalance"], description: "hold, or rebalance through one swap" },
-    sell: { type: "string", enum: [...ASSETS], description: "asset to sell (for hold: the asset you would sell)" },
+    action: {
+      type: "string",
+      enum: ["hold", "rebalance"],
+      description: "hold, or rebalance through one swap",
+    },
+    sell: {
+      type: "string",
+      enum: [...ASSETS],
+      description: "asset to sell (for hold: the asset you would sell)",
+    },
     buy: { type: "string", enum: [...ASSETS], description: "asset to buy; must differ from sell" },
     amountIn: {
       type: "string",
-      description: "amount of the sold asset in its smallest unit as a decimal integer string (HBAR: tinybars, 8 decimals; USDC: 6 decimals). \"0\" for hold.",
+      description:
+        'amount of the sold asset in its smallest unit as a decimal integer string (HBAR: tinybars, 8 decimals; USDC: 6 decimals). "0" for hold.',
     },
-    rationale: { type: "string", description: "one or two sentences, at most 400 characters, checkable against the numbers" },
+    rationale: {
+      type: "string",
+      description: "one or two sentences, at most 400 characters, checkable against the numbers",
+    },
     confidence: { type: "number", description: "0 to 1" },
   },
 } as const;
@@ -105,17 +124,22 @@ export function validateDecision(
   const parsed = decisionSchema.safeParse(raw);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
-    return { ok: false, reason: `schema: ${issue.path.join(".") || "(root)"}: ${issue.message}`.slice(0, 300) };
+    return {
+      ok: false,
+      reason: `schema: ${issue.path.join(".") || "(root)"}: ${issue.message}`.slice(0, 300),
+    };
   }
   const d = parsed.data;
   if (d.action === "hold") return { ok: true, decision: d };
   const allow = ctx.allowlist ?? ASSETS;
-  if (!allow.includes(d.sell) || !allow.includes(d.buy)) return { ok: false, reason: "asset not in allowlist" };
+  if (!allow.includes(d.sell) || !allow.includes(d.buy))
+    return { ok: false, reason: "asset not in allowlist" };
   if (d.sell === d.buy) return { ok: false, reason: "sell and buy are the same asset" };
   const amount = BigInt(d.amountIn);
   if (amount <= 0n) return { ok: false, reason: "amountIn must be greater than zero" };
   const bal = ctx.balances[d.sell];
-  if (amount > bal) return { ok: false, reason: `amountIn ${amount} exceeds ${d.sell} balance ${bal}` };
+  if (amount > bal)
+    return { ok: false, reason: `amountIn ${amount} exceeds ${d.sell} balance ${bal}` };
   return { ok: true, decision: d };
 }
 
@@ -146,22 +170,32 @@ export type ModelError = { modelError: string };
  * not used: current models (Sonnet 5.5, Opus 5.5) reject `tool_choice: {type: "tool"}` with a 400.
  * Server-side refusal fallback is enabled (`fallbacks: "default"`).
  */
-export function claudeModel(opts: { apiKey?: string; model?: string; client?: Anthropic } = {}): DecisionModel {
+export function claudeModel(
+  opts: { apiKey?: string; model?: string; client?: Anthropic } = {},
+): DecisionModel {
   const client = opts.client ?? new Anthropic(opts.apiKey ? { apiKey: opts.apiKey } : {});
   const model = opts.model ?? process.env.ANTHROPIC_MODEL ?? DEFAULT_MODEL;
   return {
     async decide(input) {
-      const res = await client.beta.messages.create({
-        model,
-        max_tokens: 16000,
-        betas: ["server-side-fallback-2026-07-01"],
-        fallbacks: "default",
-        output_config: { effort: "medium", format: { type: "json_schema", schema: DECISION_JSON_SCHEMA } },
-        system: SYSTEM_PROMPT,
-        messages: [{ role: "user", content: buildUserPrompt(input) }],
-      }, { timeout: 60_000, maxRetries: 1 }); // must finish inside the route's 120 s budget
-      if (res.stop_reason === "refusal") return { modelError: "model refused" } satisfies ModelError;
-      if (res.stop_reason === "max_tokens") return { modelError: "model hit max_tokens" } satisfies ModelError;
+      const res = await client.beta.messages.create(
+        {
+          model,
+          max_tokens: 16000,
+          betas: ["server-side-fallback-2026-07-01"],
+          fallbacks: "default",
+          output_config: {
+            effort: "medium",
+            format: { type: "json_schema", schema: DECISION_JSON_SCHEMA },
+          },
+          system: SYSTEM_PROMPT,
+          messages: [{ role: "user", content: buildUserPrompt(input) }],
+        },
+        { timeout: 60_000, maxRetries: 1 },
+      ); // must finish inside the route's 120 s budget
+      if (res.stop_reason === "refusal")
+        return { modelError: "model refused" } satisfies ModelError;
+      if (res.stop_reason === "max_tokens")
+        return { modelError: "model hit max_tokens" } satisfies ModelError;
       const text = res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
       try {
         return JSON.parse(text) as unknown;

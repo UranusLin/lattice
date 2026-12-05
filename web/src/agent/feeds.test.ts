@@ -1,10 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { readMarket, realisedVolatility, STALE_AFTER_SEC, swapPath, trend, walkRounds, type FeedReader, type Round } from "./feeds";
+import {
+  readMarket,
+  realisedVolatility,
+  STALE_AFTER_SEC,
+  swapPath,
+  trend,
+  walkRounds,
+  type FeedReader,
+  type Round,
+} from "./feeds";
 import { bandFor, suggest } from "./mandate";
 
 const PHASE = 3n << 64n;
 
-function fakeReader(rounds: Map<bigint, Round>, latestId: bigint, decimals = 8): FeedReader & { calls: bigint[] } {
+function fakeReader(
+  rounds: Map<bigint, Round>,
+  latestId: bigint,
+  decimals = 8,
+): FeedReader & { calls: bigint[] } {
   const calls: bigint[] = [];
   return {
     calls,
@@ -18,7 +31,12 @@ function fakeReader(rounds: Map<bigint, Round>, latestId: bigint, decimals = 8):
 }
 
 function seq(ids: number[], price = (i: number) => 5_000_000n + BigInt(i)): Map<bigint, Round> {
-  return new Map(ids.map((i) => [PHASE | BigInt(i), { roundId: PHASE | BigInt(i), answer: price(i), updatedAt: BigInt(1000 + i) }]));
+  return new Map(
+    ids.map((i) => [
+      PHASE | BigInt(i),
+      { roundId: PHASE | BigInt(i), answer: price(i), updatedAt: BigInt(1000 + i) },
+    ]),
+  );
 }
 
 describe("walkRounds", () => {
@@ -69,8 +87,14 @@ describe("volatility and trend", () => {
   });
 
   it("readMarket derives price string, age and staleness", async () => {
-    const reader = fakeReader(seq([1, 2, 3], (i) => 4_461_633n + BigInt(i)), PHASE | 3n);
-    const m = await readMarket(reader, { nowSec: 1003 + 60, feed: "0x59bC155EB6c6C415fE43255aF66EcF0523c92B4a" });
+    const reader = fakeReader(
+      seq([1, 2, 3], (i) => 4_461_633n + BigInt(i)),
+      PHASE | 3n,
+    );
+    const m = await readMarket(reader, {
+      nowSec: 1003 + 60,
+      feed: "0x59bC155EB6c6C415fE43255aF66EcF0523c92B4a",
+    });
     expect(m.price).toBe("0.04461636");
     expect(m.ageSec).toBe(60);
     expect(m.stale).toBe(false);
@@ -93,16 +117,28 @@ describe("mandate", () => {
   it("narrows the band as volatility rises and tilts with trend", () => {
     expect(bandFor(0.001, 0)).toMatchObject({ regime: "calm", halfWidth: 0.2, centre: 0.5 });
     expect(bandFor(0.01, 0.05)).toMatchObject({ regime: "normal", halfWidth: 0.15, centre: 0.55 });
-    expect(bandFor(0.02, -0.05)).toMatchObject({ regime: "volatile", halfWidth: 0.1, centre: 0.45 });
+    expect(bandFor(0.02, -0.05)).toMatchObject({
+      regime: "volatile",
+      halfWidth: 0.1,
+      centre: 0.45,
+    });
   });
 
   it("suggests the trade back to the centre in the right units", () => {
     const band = bandFor(0.001, 0); // 30–70 %, centre 50 %
     const ONE = 100_000_000n;
     // 2 USDC per HBAR; 90 HBAR + 20 USDC (=10 HBAR) → 90 % HBAR → sell 40 HBAR
-    expect(suggest(90n * ONE, 20_000_000n, 2_000_000n, band)).toMatchObject({ action: "rebalance", sell: "HBAR", amountIn: 40n * ONE });
+    expect(suggest(90n * ONE, 20_000_000n, 2_000_000n, band)).toMatchObject({
+      action: "rebalance",
+      sell: "HBAR",
+      amountIn: 40n * ONE,
+    });
     // 10 HBAR + 180 USDC (=90 HBAR) → 10 % → buy 40 HBAR with 80 USDC
-    expect(suggest(10n * ONE, 180_000_000n, 2_000_000n, band)).toMatchObject({ action: "rebalance", sell: "USDC", amountIn: 80_000_000n });
+    expect(suggest(10n * ONE, 180_000_000n, 2_000_000n, band)).toMatchObject({
+      action: "rebalance",
+      sell: "USDC",
+      amountIn: 80_000_000n,
+    });
     expect(suggest(50n * ONE, 100_000_000n, 2_000_000n, band)).toMatchObject({ action: "hold" });
   });
 });

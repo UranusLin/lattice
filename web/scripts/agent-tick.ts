@@ -18,7 +18,21 @@ async function main() {
     process.exit(result.status === "hcs_failed" ? 1 : 0);
   }
   const { decision, outcome } = result;
-  console.log(JSON.stringify(toJsonSafe({ decision: { seq: decision.seq, hash: decision.hash, hcsSeq: decision.hcsSeq, decision: decision.record.decision }, outcome }), null, 2));
+  console.log(
+    JSON.stringify(
+      toJsonSafe({
+        decision: {
+          seq: decision.seq,
+          hash: decision.hash,
+          hcsSeq: decision.hcsSeq,
+          decision: decision.record.decision,
+        },
+        outcome,
+      }),
+      null,
+      2,
+    ),
+  );
   const topic = process.env.HCS_TOPIC_ID;
   if (topic) console.log(hashscan.topicMessage(topic, decision.hcsSeq));
   if (outcome.tx) console.log(hashscan.tx(outcome.tx));

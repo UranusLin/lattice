@@ -7,8 +7,16 @@ const RAW = { "ML-DSA-44": ml_dsa44, "ML-DSA-65": ml_dsa65 } as const;
 
 describe("PQ_SIZES", () => {
   it("matches FIPS 204 sizes reported by the library", () => {
-    expect(PQ_SIZES["ML-DSA-44"]).toMatchObject({ publicKey: 1312, secretKey: 2560, signature: 2420 });
-    expect(PQ_SIZES["ML-DSA-65"]).toMatchObject({ publicKey: 1952, secretKey: 4032, signature: 3309 });
+    expect(PQ_SIZES["ML-DSA-44"]).toMatchObject({
+      publicKey: 1312,
+      secretKey: 2560,
+      signature: 2420,
+    });
+    expect(PQ_SIZES["ML-DSA-65"]).toMatchObject({
+      publicKey: 1952,
+      secretKey: 4032,
+      signature: 3309,
+    });
   });
 });
 
@@ -59,7 +67,9 @@ describe.each(PQ_ALGS)("%s", (alg) => {
     expect(verify(alg, "x", msg, sig)).toBe(false);
     // @ts-expect-error runtime garbage
     expect(verify("ML-DSA-87", keys.publicKey, msg, sig)).toBe(false);
-    expect(verify(alg, keys.publicKey, msg, new Uint8Array(PQ_SIZES[alg].signature).fill(0xff))).toBe(false);
+    expect(
+      verify(alg, keys.publicKey, msg, new Uint8Array(PQ_SIZES[alg].signature).fill(0xff)),
+    ).toBe(false);
   });
 
   it("cross-checks with the raw noble API (empty context, pure ML-DSA)", () => {

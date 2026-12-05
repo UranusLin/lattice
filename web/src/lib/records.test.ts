@@ -28,7 +28,13 @@ function decision(seq: number, prev: `0x${string}`): AgentRecord {
     ts: 1_764_900_000 + seq,
     prev,
     inputs: { price: "0.1732", vol: "0.04", window: 24 },
-    decision: { action: "rebalance", sell: "HBAR", buy: "USDC", amountIn: "1250000000", confidence: "0.71" },
+    decision: {
+      action: "rebalance",
+      sell: "HBAR",
+      buy: "USDC",
+      amountIn: "1250000000",
+      confidence: "0.71",
+    },
   };
 }
 
@@ -45,18 +51,38 @@ function buildChain(n: number): Envelope[] {
 
 describe("canonicalize", () => {
   it("sorts keys recursively and strips whitespace", () => {
-    expect(canonicalize({ b: 1, a: [3, { d: true, c: null }], "": "x" })).toBe('{"":"x","a":[3,{"c":null,"d":true}],"b":1}');
+    expect(canonicalize({ b: 1, a: [3, { d: true, c: null }], "": "x" })).toBe(
+      '{"":"x","a":[3,{"c":null,"d":true}],"b":1}',
+    );
   });
 
   it("is stable across insertion order (same string and hash)", () => {
-    const a: AgentRecord = { v: 1, kind: "outcome", agent: AGENT, seq: 3, ts: 10, prev: ZERO_HASH.replace(/0$/, "1") as `0x${string}`, status: "ok", tx: `0x${"ab".repeat(32)}` };
-    const b = { tx: a.tx, status: "ok", prev: a.prev, ts: 10, seq: 3, agent: AGENT, kind: "outcome", v: 1 } as AgentRecord;
+    const a: AgentRecord = {
+      v: 1,
+      kind: "outcome",
+      agent: AGENT,
+      seq: 3,
+      ts: 10,
+      prev: ZERO_HASH.replace(/0$/, "1") as `0x${string}`,
+      status: "ok",
+      tx: `0x${"ab".repeat(32)}`,
+    };
+    const b = {
+      tx: a.tx,
+      status: "ok",
+      prev: a.prev,
+      ts: 10,
+      seq: 3,
+      agent: AGENT,
+      kind: "outcome",
+      v: 1,
+    } as AgentRecord;
     expect(canonicalize(a as unknown as Json)).toBe(canonicalize(b as unknown as Json));
     expect(recordHash(a)).toBe(recordHash(b));
   });
 
   it("sorts by UTF-16 code units, not locale", () => {
-    expect(canonicalize({ b: 1, B: 2, a: 3, "é": 4, "\u{1F600}": 5, "￿": 6 })).toBe(
+    expect(canonicalize({ b: 1, B: 2, a: 3, é: 4, "\u{1F600}": 5, "￿": 6 })).toBe(
       '{"B":2,"a":3,"b":1,"é":4,"\u{1F600}":5,"￿":6}',
     );
     // integer-like keys are not moved first (unlike JS property order)
@@ -128,7 +154,9 @@ describe("envelopes", () => {
     expect(verifyEnvelope(env, keys.publicKey)).toBe(true);
     const sig = fromBase64(env.sig);
     expect(sig.length).toBe(PQ_SIZES["ML-DSA-65"].signature);
-    expect(pqVerify("ML-DSA-65", keys.publicKey, stringToBytes(canonicalize(r as unknown as Json)), sig)).toBe(true);
+    expect(
+      pqVerify("ML-DSA-65", keys.publicKey, stringToBytes(canonicalize(r as unknown as Json)), sig),
+    ).toBe(true);
   });
 
   it("detects a flipped signature byte", () => {
@@ -139,7 +167,9 @@ describe("envelopes", () => {
 
   it("detects a changed field", () => {
     expect(verifyEnvelope({ ...env, r: { ...r, ts: r.ts + 1 } }, keys.publicKey)).toBe(false);
-    expect(verifyEnvelope({ ...env, r: { ...r, decision: { action: "hold" } } }, keys.publicKey)).toBe(false);
+    expect(
+      verifyEnvelope({ ...env, r: { ...r, decision: { action: "hold" } } }, keys.publicKey),
+    ).toBe(false);
     expect(verifyEnvelope({ ...env, r: { ...r, status: "ok" } }, keys.publicKey)).toBe(false);
   });
 
@@ -151,7 +181,13 @@ describe("envelopes", () => {
   });
 
   it("verifies regardless of key order in the received record", () => {
-    const reordered = JSON.parse(JSON.stringify({ sig: env.sig, alg: env.alg, r: Object.fromEntries(Object.entries(r).reverse()) }));
+    const reordered = JSON.parse(
+      JSON.stringify({
+        sig: env.sig,
+        alg: env.alg,
+        r: Object.fromEntries(Object.entries(r).reverse()),
+      }),
+    );
     expect(verifyEnvelope(reordered, keys.publicKey)).toBe(true);
   });
 
@@ -183,7 +219,13 @@ describe("envelopes", () => {
       [JSON.stringify({ ...good, r: { ...good.r, seq: "0" } }), "record"],
       [JSON.stringify({ ...good, r: { ...good.r, ts: 1.5 } }), "record"],
       [JSON.stringify({ ...good, r: { ...good.r, prev: "0x00" } }), "record"],
-      [JSON.stringify({ ...good, r: { ...good.r, prev: ZERO_HASH.toUpperCase().replace("0X", "0x") + "" } }).replace(/0x0{64}/, `0x${"A".repeat(64)}`), "record"],
+      [
+        JSON.stringify({
+          ...good,
+          r: { ...good.r, prev: ZERO_HASH.toUpperCase().replace("0X", "0x") + "" },
+        }).replace(/0x0{64}/, `0x${"A".repeat(64)}`),
+        "record",
+      ],
       [JSON.stringify({ ...good, r: { ...good.r, tx: "0x1234" } }), "record"],
       [JSON.stringify({ ...good, r: { ...good.r, status: null } }), "record"],
       [JSON.stringify({ ...good, r: { ...good.r, inputs: { amount: 1.25 } } }), "record"],
@@ -204,7 +246,8 @@ describe("envelopes", () => {
 });
 
 describe("verifyChain", () => {
-  const allOk = (c: { sigOk: boolean; prevOk: boolean; seqOk: boolean }) => c.sigOk && c.prevOk && c.seqOk;
+  const allOk = (c: { sigOk: boolean; prevOk: boolean; seqOk: boolean }) =>
+    c.sigOk && c.prevOk && c.seqOk;
 
   it("accepts a valid chain", () => {
     const chain = buildChain(5);
@@ -225,7 +268,11 @@ describe("verifyChain", () => {
 
   it("flags a wrong prev (signed by the agent, so sig is fine)", () => {
     const chain = buildChain(3);
-    const forged = signRecord({ ...chain[2].r, prev: `0x${"22".repeat(32)}` }, "ML-DSA-65", keys.secretKey);
+    const forged = signRecord(
+      { ...chain[2].r, prev: `0x${"22".repeat(32)}` },
+      "ML-DSA-65",
+      keys.secretKey,
+    );
     const res = verifyChain([chain[0], chain[1], forged], keys.publicKey);
     expect(res[2]).toMatchObject({ sigOk: true, seqOk: true, prevOk: false });
   });
@@ -260,7 +307,14 @@ describe("verifyChain", () => {
     const junk = [null, 5, {}, { r: null }, { r: { v: 1 } }, chain[1]] as unknown as Envelope[];
     const res = verifyChain([chain[0], ...junk], keys.publicKey);
     expect(res).toHaveLength(7);
-    for (const c of res.slice(1, 6)) expect(c).toMatchObject({ seq: -1, hash: ZERO_HASH, sigOk: false, seqOk: false, prevOk: false });
+    for (const c of res.slice(1, 6))
+      expect(c).toMatchObject({
+        seq: -1,
+        hash: ZERO_HASH,
+        sigOk: false,
+        seqOk: false,
+        prevOk: false,
+      });
     expect(res[6]).toMatchObject({ sigOk: true, seqOk: false, prevOk: false }); // predecessor unknown
     expect(verifyChain(null as unknown as Envelope[], keys.publicKey)).toEqual([]);
     expect(verifyChain(chain, new Uint8Array(3)).every((c) => !c.sigOk)).toBe(true);

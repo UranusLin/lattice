@@ -15,17 +15,27 @@ describe("ens config", () => {
 
   it("validates agent-public.json", () => {
     const { publicKey } = generateKey("ML-DSA-65");
-    const good = { alg: "ML-DSA-65", publicKey: toBase64(publicKey), address: "0x2222222222222222222222222222222222222222" };
+    const good = {
+      alg: "ML-DSA-65",
+      publicKey: toBase64(publicKey),
+      address: "0x2222222222222222222222222222222222222222",
+    };
     expect(parseAgentPublic(good).publicKey).toEqual(publicKey);
     expect(() => parseAgentPublic({ ...good, alg: "ML-DSA-44" })).toThrow();
-    expect(() => parseAgentPublic({ ...good, publicKey: toBase64(publicKey.slice(1)) })).toThrow(/1952/);
+    expect(() => parseAgentPublic({ ...good, publicKey: toBase64(publicKey.slice(1)) })).toThrow(
+      /1952/,
+    );
     expect(() => parseAgentPublic({ ...good, address: "0x12" })).toThrow();
     const { address: _a, ...noAddr } = good;
     void _a;
     expect(parseAgentPublic({ ...noAddr, agentAddress: good.address }).address).toBe(good.address);
     expect(() => parseAgentPublic(noAddr)).toThrow();
-    expect(() => parseAgentPublic({ ...good, publicKeyKeccak256: `0x${"00".repeat(32)}` })).toThrow(/Keccak256 does not match/);
-    expect(parseAgentPublic({ ...good, publicKeyKeccak256: keccak256(publicKey) }).alg).toBe("ML-DSA-65");
+    expect(() => parseAgentPublic({ ...good, publicKeyKeccak256: `0x${"00".repeat(32)}` })).toThrow(
+      /Keccak256 does not match/,
+    );
+    expect(parseAgentPublic({ ...good, publicKeyKeccak256: keccak256(publicKey) }).alg).toBe(
+      "ML-DSA-65",
+    );
   });
 });
 
@@ -38,10 +48,16 @@ describe("ERC-8004 registration file", () => {
     const cfg = ensConfigSchema.parse(example);
     const before = renderRegistrationFile(cfg);
     expect(before.type).toBe("https://eips.ethereum.org/EIPS/eip-8004#registration-v1");
-    expect(before.services).toContainEqual({ name: "ENS", endpoint: "treasurer.latticefleet.eth", version: "v1" });
+    expect(before.services).toContainEqual({
+      name: "ENS",
+      endpoint: "treasurer.latticefleet.eth",
+      version: "v1",
+    });
     expect(before.services).toContainEqual({ name: "web", endpoint: "https://lattice.example" });
     expect(before.registrations).toEqual([]);
     const after = renderRegistrationFile({ ...cfg, erc8004: { ...cfg.erc8004, agentId: "317" } });
-    expect(after.registrations).toEqual([{ agentId: 317, agentRegistry: "eip155:296:0x8004A818BFB912233c491871b3d84c89A494BD9e" }]);
+    expect(after.registrations).toEqual([
+      { agentId: 317, agentRegistry: "eip155:296:0x8004A818BFB912233c491871b3d84c89A494BD9e" },
+    ]);
   });
 });

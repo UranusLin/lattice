@@ -62,7 +62,10 @@ const utf8 = new TextDecoder("utf-8", { fatal: true });
  * Groups that are missing chunks are returned as `incomplete` so the caller can decide;
  * `readEnvelopes` fetches more before giving up on them.
  */
-export function assembleMessages(messages: MirrorMessage[]): { entries: EnvelopeEntry[]; incomplete: MirrorMessage[][] } {
+export function assembleMessages(messages: MirrorMessage[]): {
+  entries: EnvelopeEntry[];
+  incomplete: MirrorMessage[][];
+} {
   const groups = new Map<string, MirrorMessage[]>();
   for (const m of [...messages].sort((a, b) => a.sequence_number - b.sequence_number)) {
     const k = groupKey(m);
@@ -91,7 +94,10 @@ export function assembleMessages(messages: MirrorMessage[]): { entries: Envelope
         continue;
       }
     }
-    const ordered = total > 1 ? [...g].sort((a, b) => (a.chunk_info?.number ?? 0) - (b.chunk_info?.number ?? 0)) : g;
+    const ordered =
+      total > 1
+        ? [...g].sort((a, b) => (a.chunk_info?.number ?? 0) - (b.chunk_info?.number ?? 0))
+        : g;
     try {
       const parts = ordered.map((m) => fromBase64(m.message));
       const bytes = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
@@ -132,15 +138,19 @@ export type ReadOptions = {
  * Envelopes on `topicId`, in ascending sequence order. Undecodable messages come back as
  * `{ error }` entries; this function only throws on network / HTTP failures.
  */
-export async function readEnvelopes(topicId: string, opts: ReadOptions = {}): Promise<EnvelopeEntry[]> {
+export async function readEnvelopes(
+  topicId: string,
+  opts: ReadOptions = {},
+): Promise<EnvelopeEntry[]> {
   const limit = opts.limit ?? 50;
   const order = opts.order ?? "asc";
   const f = opts.fetchImpl ?? fetch;
   const base = (opts.baseUrl ?? mirrorUrl()).replace(/\/+$/, "");
   const maxPages = opts.maxPages ?? 20;
-  let next: string | null = `/api/v1/topics/${encodeURIComponent(topicId)}/messages?limit=100&order=${order}${
-    opts.afterSeq !== undefined ? `&sequencenumber=gt:${opts.afterSeq}` : ""
-  }`;
+  let next: string | null =
+    `/api/v1/topics/${encodeURIComponent(topicId)}/messages?limit=100&order=${order}${
+      opts.afterSeq !== undefined ? `&sequencenumber=gt:${opts.afterSeq}` : ""
+    }`;
   const raw: MirrorMessage[] = [];
   let pages = 0;
   let result = assembleMessages([]);
@@ -154,7 +164,9 @@ export async function readEnvelopes(topicId: string, opts: ReadOptions = {}): Pr
     pages++;
     result = assembleMessages(raw);
     // Stop once we have enough envelopes and no group is waiting for chunks on the next page.
-    const enough = result.entries.length > limit || (result.entries.length >= limit && result.incomplete.length === 0);
+    const enough =
+      result.entries.length > limit ||
+      (result.entries.length >= limit && result.incomplete.length === 0);
     if (enough) break;
   }
   let entries = result.entries;

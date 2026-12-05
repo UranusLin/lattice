@@ -46,7 +46,14 @@ const quoterAbi = parseAbi([
 ]);
 const erc20Abi = parseAbi(["function balanceOf(address) view returns (uint256)"]);
 
-type Trade = { tokenIn: Address; tokenOut: Address; fee: number; amountIn: bigint; minOut: bigint; deadline: bigint };
+type Trade = {
+  tokenIn: Address;
+  tokenOut: Address;
+  fee: number;
+  amountIn: bigint;
+  minOut: bigint;
+  deadline: bigint;
+};
 type StepResult = { step: string; pass: boolean; detail: string; txs: TxRecord[] };
 
 const ZERO = "0x0000000000000000000000000000000000000000" as Address;
@@ -56,7 +63,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 function revertName(e: unknown): string {
   if (e instanceof BaseError) {
     const r = e.walk((x) => x instanceof ContractFunctionRevertedError);
-    if (r instanceof ContractFunctionRevertedError) return r.data?.errorName ?? r.signature ?? r.shortMessage;
+    if (r instanceof ContractFunctionRevertedError)
+      return r.data?.errorName ?? r.signature ?? r.shortMessage;
     return e.shortMessage;
   }
   return String(e);
@@ -96,14 +104,39 @@ async function main(): Promise<void> {
   const buy = async (hbar: number, ttl: bigint): Promise<Trade> => {
     const amountIn = hbarToTinybars(hbar);
     const q = await quote(ADDR.whbar, ADDR.usdc, amountIn);
-    return { tokenIn: ZERO, tokenOut: ADDR.usdc, fee: POOL_FEE, amountIn, minOut: (q * 97n) / 100n, deadline: (await now()) + ttl };
+    return {
+      tokenIn: ZERO,
+      tokenOut: ADDR.usdc,
+      fee: POOL_FEE,
+      amountIn,
+      minOut: (q * 97n) / 100n,
+      deadline: (await now()) + ttl,
+    };
   };
   const simulate = (c: Required<Clients>, functionName: string, a: readonly unknown[]) =>
-    pub.simulateContract({ account: c.account, address: vault, abi: vaultAbi, functionName, args: a });
-  const tx = (c: Required<Clients>, label: string, functionName: string, a: readonly unknown[], gas?: bigint) =>
+    pub.simulateContract({
+      account: c.account,
+      address: vault,
+      abi: vaultAbi,
+      functionName,
+      args: a,
+    });
+  const tx = (
+    c: Required<Clients>,
+    label: string,
+    functionName: string,
+    a: readonly unknown[],
+    gas?: bigint,
+  ) =>
     send(
       c,
-      { label, to: vault, data: encodeFunctionData({ abi: vaultAbi, functionName, args: a }), gas, expectRevert: !!gas },
+      {
+        label,
+        to: vault,
+        data: encodeFunctionData({ abi: vaultAbi, functionName, args: a }),
+        gas,
+        expectRevert: !!gas,
+      },
       undefined,
     );
   const run = async (step: string, fn: (txs: TxRecord[]) => Promise<string>) => {
@@ -128,7 +161,10 @@ async function main(): Promise<void> {
     const t = await buy(1, 600n);
     await simulate(agentC, "rebalance", [t, recordHash("smoke-a")]);
     const before = await usdcOf(vault);
-    txs.push((await tx(agentC, "rebalance 1 HBAR -> USDC", "rebalance", [t, recordHash("smoke-a")])).record);
+    txs.push(
+      (await tx(agentC, "rebalance 1 HBAR -> USDC", "rebalance", [t, recordHash("smoke-a")]))
+        .record,
+    );
     const got = (await usdcOf(vault)) - before;
     if (got < t.minOut) throw new Error(`received ${got} < minOut ${t.minOut}`);
     return `in ${t.amountIn} tinybars, out ${got} USDC units (minOut ${t.minOut}), gas ${txs[0].gasUsed}`;
@@ -144,9 +180,16 @@ async function main(): Promise<void> {
     }
     if (name !== "OverTradeLimit") throw new Error(`expected OverTradeLimit, got ${name}`);
     if (args.flags.has("send-refused")) {
-      const r = await tx(agentC, "rebalance 6 HBAR (expected to revert)", "rebalance", [t, recordHash("smoke-b")], 400_000n);
+      const r = await tx(
+        agentC,
+        "rebalance 6 HBAR (expected to revert)",
+        "rebalance",
+        [t, recordHash("smoke-b")],
+        400_000n,
+      );
       txs.push(r.record);
-      if (r.receipt.status !== "reverted") throw new Error("the refused trade did not revert on chain");
+      if (r.receipt.status !== "reverted")
+        throw new Error("the refused trade did not revert on chain");
     }
     return `simulation reverted with ${name}${txs.length ? `; failed tx ${txs[0].hash}` : ""}`;
   });
@@ -155,13 +198,19 @@ async function main(): Promise<void> {
   await run("c propose 8 HBAR + PQ approve", async (txs) => {
     const t = await buy(8, 3000n);
     const { result } = await simulate(agentC, "propose", [t, recordHash("smoke-c")]);
-    txs.push((await tx(agentC, "propose 8 HBAR -> USDC", "propose", [t, recordHash("smoke-c")])).record);
+    txs.push(
+      (await tx(agentC, "propose 8 HBAR -> USDC", "propose", [t, recordHash("smoke-c")])).record,
+    );
     proposalId = result as bigint;
-    if ((await read<bigint>("proposalCount")) !== proposalId) throw new Error("proposal id mismatch");
+    if ((await read<bigint>("proposalCount")) !== proposalId)
+      throw new Error("proposal id mismatch");
     const digest = await read<Hex>("approveDigest", [proposalId]);
     const sig = ownerSign(ownerKey, digest);
     const before = await usdcOf(vault);
-    const r = await tx(ownerC, `approve(${proposalId}) with ${ownerKey.alg} signature`, "approve", [proposalId, sig]);
+    const r = await tx(ownerC, `approve(${proposalId}) with ${ownerKey.alg} signature`, "approve", [
+      proposalId,
+      sig,
+    ]);
     txs.push(r.record);
     const got = (await usdcOf(vault)) - before;
     return `proposal ${proposalId}: approve gasUsed ${r.receipt.gasUsed} (limit ${r.gasLimit}), out ${got} USDC units`;
@@ -191,10 +240,19 @@ async function main(): Promise<void> {
     const amountIn = bal < 1_000_000n ? bal / 2n : 500_000n;
     if (amountIn === 0n) throw new Error("vault holds no USDC");
     const q = await quote(ADDR.usdc, ADDR.whbar, amountIn);
-    const t: Trade = { tokenIn: ADDR.usdc, tokenOut: ZERO, fee: POOL_FEE, amountIn, minOut: (q * 97n) / 100n, deadline: (await now()) + 600n };
+    const t: Trade = {
+      tokenIn: ADDR.usdc,
+      tokenOut: ZERO,
+      fee: POOL_FEE,
+      amountIn,
+      minOut: (q * 97n) / 100n,
+      deadline: (await now()) + 600n,
+    };
     await simulate(agentC, "rebalance", [t, recordHash("smoke-e")]);
     const before = await pub.getBalance({ address: vault });
-    txs.push((await tx(agentC, "rebalance USDC -> HBAR", "rebalance", [t, recordHash("smoke-e")])).record);
+    txs.push(
+      (await tx(agentC, "rebalance USDC -> HBAR", "rebalance", [t, recordHash("smoke-e")])).record,
+    );
     const gotTinybars = ((await pub.getBalance({ address: vault })) - before) / 10n ** 10n;
     return `in ${amountIn} USDC units, out ${gotTinybars} tinybars (minOut ${t.minOut}), gas ${txs[0].gasUsed}`;
   });

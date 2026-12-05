@@ -16,8 +16,13 @@ export function pqLevel(): PqAlg {
 }
 
 export function loadOwnerKey(): OwnerKey {
-  if (!existsSync(OWNER_KEY_FILE)) throw new Error(`no owner key at ${OWNER_KEY_FILE}: run owner-keygen first`);
-  const j = JSON.parse(readFileSync(OWNER_KEY_FILE, "utf8")) as { alg: unknown; publicKey: string; secretKey: string };
+  if (!existsSync(OWNER_KEY_FILE))
+    throw new Error(`no owner key at ${OWNER_KEY_FILE}: run owner-keygen first`);
+  const j = JSON.parse(readFileSync(OWNER_KEY_FILE, "utf8")) as {
+    alg: unknown;
+    publicKey: string;
+    secretKey: string;
+  };
   if (!isPqAlg(j.alg)) throw new Error(`owner key file has unsupported alg`);
   return { alg: j.alg, publicKey: fromBase64(j.publicKey), secretKey: fromBase64(j.secretKey) };
 }

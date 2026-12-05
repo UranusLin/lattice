@@ -24,7 +24,11 @@ export function rpcUrl(): string {
 }
 
 export function mirrorUrl(): string {
-  return (env("HEDERA_MIRROR_URL") ?? env("NEXT_PUBLIC_HEDERA_MIRROR_URL") ?? DEFAULT_MIRROR_URL).replace(/\/+$/, "");
+  return (
+    env("HEDERA_MIRROR_URL") ??
+    env("NEXT_PUBLIC_HEDERA_MIRROR_URL") ??
+    DEFAULT_MIRROR_URL
+  ).replace(/\/+$/, "");
 }
 
 export function hederaTestnet(url: string = rpcUrl()) {
@@ -72,7 +76,10 @@ export function entityIdToAddress(id: string): Address {
   const m = ENTITY_RE.exec(id);
   if (!m) throw new Error(`not a Hedera entity id: ${id}`);
   const [shard, realm, num] = [BigInt(m[1]), BigInt(m[2]), BigInt(m[3])];
-  const hex = shard.toString(16).padStart(8, "0") + realm.toString(16).padStart(16, "0") + num.toString(16).padStart(16, "0");
+  const hex =
+    shard.toString(16).padStart(8, "0") +
+    realm.toString(16).padStart(16, "0") +
+    num.toString(16).padStart(16, "0");
   return getAddress(`0x${hex}`);
 }
 
@@ -94,7 +101,10 @@ export function toAddress(idOrAddress: string): Address {
 }
 
 /** Looks up the Hedera account id behind an EVM address (alias) on the mirror node. */
-export async function resolveAccountId(address: string, fetchImpl: typeof fetch = fetch): Promise<string> {
+export async function resolveAccountId(
+  address: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<string> {
   const res = await fetchImpl(`${mirrorUrl()}/api/v1/accounts/${address}`);
   if (!res.ok) throw new Error(`mirror node: account ${address} not found (HTTP ${res.status})`);
   const body = (await res.json()) as { account?: string };

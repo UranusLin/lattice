@@ -18,14 +18,27 @@ import { encodeFunctionData, formatEther, parseEventLogs, type Address, type Hex
 import { ensConfigSchema } from "../src/lib/ens/config";
 import { ERC8004_HEDERA_TESTNET, erc8004IdentityRegistryAbi } from "../src/lib/ens/contracts";
 import { agentUri } from "../src/lib/ens/erc8004";
-import { args, describeSigner, explainError, fail, hederaPublic, hederaTestnet, readJson, sendSteps, signerFromEnv, type Step } from "./ens-lib";
+import {
+  args,
+  describeSigner,
+  explainError,
+  fail,
+  hederaPublic,
+  hederaTestnet,
+  readJson,
+  sendSteps,
+  signerFromEnv,
+  type Step,
+} from "./ens-lib";
 
 const REG = ERC8004_HEDERA_TESTNET.identityRegistry;
 
 async function main() {
   const a = args({ config: { type: "string" }, force: { type: "boolean", default: false } });
   if (a.help || !a.config) {
-    console.log("usage: tsx scripts/erc8004-register.ts --config ens.config.json [--force] [--dry-run]");
+    console.log(
+      "usage: tsx scripts/erc8004-register.ts --config ens.config.json [--force] [--dry-run]",
+    );
     process.exit(a.help ? 0 : 1);
   }
   const dryRun = a["dry-run"]!;
@@ -33,44 +46,98 @@ async function main() {
   const uri = agentUri(cfg);
   const client = hederaPublic();
   const chainId = await client.getChainId();
-  if (chainId !== ERC8004_HEDERA_TESTNET.chainId) fail(`HEDERA_RPC_URL is chain ${chainId}, expected 296`);
+  if (chainId !== ERC8004_HEDERA_TESTNET.chainId)
+    fail(`HEDERA_RPC_URL is chain ${chainId}, expected 296`);
   const signer = signerFromEnv("AGENT_ECDSA_PRIVATE_KEY", dryRun);
   const agent = signer.account.address;
   const balance = await client.getBalance({ address: agent });
-  console.log(`ERC-8004 registration on Hedera testnet${dryRun ? " [dry run: nothing is sent]" : ""}`);
-  console.log(`  registry ${REG} (${await client.readContract({ address: REG, abi: erc8004IdentityRegistryAbi, functionName: "name" })})`);
-  console.log(`  ${describeSigner("agent", "AGENT_ECDSA_PRIVATE_KEY", signer)}; balance ${formatEther(balance)} HBAR`);
+  console.log(
+    `ERC-8004 registration on Hedera testnet${dryRun ? " [dry run: nothing is sent]" : ""}`,
+  );
+  console.log(
+    `  registry ${REG} (${await client.readContract({ address: REG, abi: erc8004IdentityRegistryAbi, functionName: "name" })})`,
+  );
+  console.log(
+    `  ${describeSigner("agent", "AGENT_ECDSA_PRIVATE_KEY", signer)}; balance ${formatEther(balance)} HBAR`,
+  );
   console.log(`  agentURI ${uri}`);
 
   let step: Step;
   if (cfg.erc8004.agentId) {
     const id = BigInt(cfg.erc8004.agentId);
     const [holder, current] = await Promise.all([
-      client.readContract({ address: REG, abi: erc8004IdentityRegistryAbi, functionName: "ownerOf", args: [id] }),
-      client.readContract({ address: REG, abi: erc8004IdentityRegistryAbi, functionName: "tokenURI", args: [id] }),
+      client.readContract({
+        address: REG,
+        abi: erc8004IdentityRegistryAbi,
+        functionName: "ownerOf",
+        args: [id],
+      }),
+      client.readContract({
+        address: REG,
+        abi: erc8004IdentityRegistryAbi,
+        functionName: "tokenURI",
+        args: [id],
+      }),
     ]);
-    if (holder.toLowerCase() !== agent.toLowerCase()) fail(`agent ${id} is held by ${holder}, not ${agent}`);
+    if (holder.toLowerCase() !== agent.toLowerCase())
+      fail(`agent ${id} is held by ${holder}, not ${agent}`);
     if (current === uri) {
       console.log(`  agent ${id} is registered with this URI; nothing to do.`);
       return;
     }
     console.log(`  agent ${id} has URI ${current}; updating`);
-    step = { label: `setAgentURI(${id})`, from: agent, to: REG, data: encodeFunctionData({ abi: erc8004IdentityRegistryAbi, functionName: "setAgentURI", args: [id, uri] }) };
+    step = {
+      label: `setAgentURI(${id})`,
+      from: agent,
+      to: REG,
+      data: encodeFunctionData({
+        abi: erc8004IdentityRegistryAbi,
+        functionName: "setAgentURI",
+        args: [id, uri],
+      }),
+    };
   } else {
-    const held = await client.readContract({ address: REG, abi: erc8004IdentityRegistryAbi, functionName: "balanceOf", args: [agent] });
+    const held = await client.readContract({
+      address: REG,
+      abi: erc8004IdentityRegistryAbi,
+      functionName: "balanceOf",
+      args: [agent],
+    });
     if (held > BigInt(0) && !a.force) {
-      fail(`agent already holds ${held} registry token(s); find the id on ${ERC8004_HEDERA_TESTNET.explorer}/account/${agent} and set erc8004.agentId, or pass --force`);
+      fail(
+        `agent already holds ${held} registry token(s); find the id on ${ERC8004_HEDERA_TESTNET.explorer}/account/${agent} and set erc8004.agentId, or pass --force`,
+      );
     }
-    step = { label: "register(agentURI)", from: agent, to: REG, data: encodeFunctionData({ abi: erc8004IdentityRegistryAbi, functionName: "register", args: [uri] }) };
+    step = {
+      label: "register(agentURI)",
+      from: agent,
+      to: REG,
+      data: encodeFunctionData({
+        abi: erc8004IdentityRegistryAbi,
+        functionName: "register",
+        args: [uri],
+      }),
+    };
   }
 
   // Simulate with eth_call + eth_estimateGas (the Hedera relay does not offer eth_simulateV1).
   let from: Address = agent;
   if (balance === BigInt(0)) {
-    if (!dryRun) fail(`agent ${agent} has no HBAR on Hedera testnet (fund it from https://portal.hedera.com/faucet)`);
-    if (step.label.startsWith("setAgentURI")) fail("cannot simulate setAgentURI from an unfunded agent");
-    from = await client.readContract({ address: REG, abi: erc8004IdentityRegistryAbi, functionName: "ownerOf", args: [BigInt(1)] });
-    console.log(`  agent account does not exist on Hedera yet: simulating from an existing token holder ${from} instead`);
+    if (!dryRun)
+      fail(
+        `agent ${agent} has no HBAR on Hedera testnet (fund it from https://portal.hedera.com/faucet)`,
+      );
+    if (step.label.startsWith("setAgentURI"))
+      fail("cannot simulate setAgentURI from an unfunded agent");
+    from = await client.readContract({
+      address: REG,
+      abi: erc8004IdentityRegistryAbi,
+      functionName: "ownerOf",
+      args: [BigInt(1)],
+    });
+    console.log(
+      `  agent account does not exist on Hedera yet: simulating from an existing token holder ${from} instead`,
+    );
   }
   let ret: Hex | undefined;
   let gas: bigint;
@@ -82,17 +149,34 @@ async function main() {
   }
   const gasPrice = await client.getGasPrice();
   const nextId = step.label === "register(agentURI)" && ret ? BigInt(ret) : undefined;
-  console.log(`  simulation ok: ${step.label}, gas ${gas}, about ${formatEther(gas * gasPrice)} HBAR at ${formatEther(gasPrice, "gwei")} gwei`);
-  if (nextId !== undefined) console.log(`  the next agent id would be ${nextId} (the real id is read from the Registered log)`);
+  console.log(
+    `  simulation ok: ${step.label}, gas ${gas}, about ${formatEther(gas * gasPrice)} HBAR at ${formatEther(gasPrice, "gwei")} gwei`,
+  );
+  if (nextId !== undefined)
+    console.log(
+      `  the next agent id would be ${nextId} (the real id is read from the Registered log)`,
+    );
   if (dryRun) return;
 
   console.log("\nSending:");
-  const [receipt] = await sendSteps(client, hederaTestnet, signer.account, [step], ERC8004_HEDERA_TESTNET.explorer);
+  const [receipt] = await sendSteps(
+    client,
+    hederaTestnet,
+    signer.account,
+    [step],
+    ERC8004_HEDERA_TESTNET.explorer,
+  );
   if (step.label === "register(agentURI)") {
-    const [ev] = parseEventLogs({ abi: erc8004IdentityRegistryAbi, eventName: "Registered", logs: receipt.logs });
+    const [ev] = parseEventLogs({
+      abi: erc8004IdentityRegistryAbi,
+      eventName: "Registered",
+      logs: receipt.logs,
+    });
     if (!ev) fail("no Registered event in the receipt");
     console.log(`\nAgent id: ${ev.args.agentId}`);
-    console.log(`Set "erc8004": { "agentId": "${ev.args.agentId}" } in ${a.config}, then run erc8004-file.ts and ens-records.ts.`);
+    console.log(
+      `Set "erc8004": { "agentId": "${ev.args.agentId}" } in ${a.config}, then run erc8004-file.ts and ens-records.ts.`,
+    );
   }
 }
 

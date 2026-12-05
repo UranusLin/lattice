@@ -2,7 +2,14 @@
  * Read side of the agent: Chainlink HBAR/USD rounds, vault state, SaucerSwap V2 quotes.
  * All amounts are bigint; HBAR is tinybars, USDC is 6-decimal base units.
  */
-import { createPublicClient, encodePacked, http, zeroAddress, type Address, type PublicClient } from "viem";
+import {
+  createPublicClient,
+  encodePacked,
+  http,
+  zeroAddress,
+  type Address,
+  type PublicClient,
+} from "viem";
 import { aggregatorV3Abi, erc20Abi, quoterV2Abi, vaultAbi } from "../lib/chain/abis";
 import { addresses, HBAR_DECIMALS } from "../lib/chain/addresses";
 import { formatUnitsStr, hederaTestnet, weiToTinybars } from "../lib/chain/hedera";
@@ -11,7 +18,10 @@ export const STALE_AFTER_SEC = 26 * 60 * 60;
 export const DEFAULT_ROUNDS = 12;
 
 export function publicClient(): PublicClient {
-  return createPublicClient({ chain: hederaTestnet(), transport: http(undefined, { retryCount: 2, timeout: 20_000 }) });
+  return createPublicClient({
+    chain: hederaTestnet(),
+    transport: http(undefined, { retryCount: 2, timeout: 20_000 }),
+  });
 }
 
 // ---------------------------------------------------------------- Chainlink
@@ -33,12 +43,25 @@ export function chainlinkReader(client: PublicClient, feed: Address): FeedReader
     updatedAt: r[3],
   });
   return {
-    decimals: () => client.readContract({ address: feed, abi: aggregatorV3Abi, functionName: "decimals" }),
-    latest: async () => toRound(await client.readContract({ address: feed, abi: aggregatorV3Abi, functionName: "latestRoundData" })),
+    decimals: () =>
+      client.readContract({ address: feed, abi: aggregatorV3Abi, functionName: "decimals" }),
+    latest: async () =>
+      toRound(
+        await client.readContract({
+          address: feed,
+          abi: aggregatorV3Abi,
+          functionName: "latestRoundData",
+        }),
+      ),
     round: async (roundId) => {
       try {
         const r = toRound(
-          await client.readContract({ address: feed, abi: aggregatorV3Abi, functionName: "getRoundData", args: [roundId] }),
+          await client.readContract({
+            address: feed,
+            abi: aggregatorV3Abi,
+            functionName: "getRoundData",
+            args: [roundId],
+          }),
         );
         return r.updatedAt === 0n ? null : r;
       } catch {
@@ -63,7 +86,11 @@ export async function walkRounds(reader: FeedReader, n: number = DEFAULT_ROUNDS)
   const maxProbes = n * 3;
   while (rounds.length < n && agg >= 1n && probes < maxProbes) {
     const batch: bigint[] = [];
-    for (let i = 0; i < n - rounds.length && agg >= 1n && probes < maxProbes; i++, agg--, probes++) {
+    for (
+      let i = 0;
+      i < n - rounds.length && agg >= 1n && probes < maxProbes;
+      i++, agg--, probes++
+    ) {
       batch.push((phase << 64n) | agg);
     }
     const got = await Promise.all(batch.map((id) => reader.round(id)));
@@ -110,7 +137,10 @@ export async function readMarket(
   reader: FeedReader,
   opts: { n?: number; nowSec: number; feed: Address },
 ): Promise<MarketSummary> {
-  const [decimals, rounds] = await Promise.all([reader.decimals(), walkRounds(reader, opts.n ?? DEFAULT_ROUNDS)]);
+  const [decimals, rounds] = await Promise.all([
+    reader.decimals(),
+    walkRounds(reader, opts.n ?? DEFAULT_ROUNDS),
+  ]);
   const last = rounds[rounds.length - 1];
   const scale = 10 ** decimals;
   const prices = rounds.map((r) => Number(r.answer) / scale);
@@ -133,7 +163,12 @@ export async function readMarket(
 
 // ---------------------------------------------------------------- vault
 
-export type Policy = { maxPerTrade: bigint; dailyLimit: bigint; maxSlippageBps: number; cooldown: number };
+export type Policy = {
+  maxPerTrade: bigint;
+  dailyLimit: bigint;
+  maxSlippageBps: number;
+  cooldown: number;
+};
 
 export type Trade = {
   tokenIn: Address;
@@ -144,7 +179,12 @@ export type Trade = {
   deadline: bigint;
 };
 
-export type PendingProposal = { id: bigint; trade: Trade; recordHash: `0x${string}`; expiresAt: number };
+export type PendingProposal = {
+  id: bigint;
+  trade: Trade;
+  recordHash: `0x${string}`;
+  expiresAt: number;
+};
 
 export type VaultState = {
   address: Address;
@@ -172,9 +212,24 @@ export async function readVault(
 ): Promise<VaultState> {
   const usdcToken = opts.usdc ?? addresses().usdc;
   const v = { address: vault, abi: vaultAbi } as const;
-  const [weibars, usdc, policy, usedToday, lastRebalanceAt, agent, agentExpiry, paused, proposalCount] = await Promise.all([
+  const [
+    weibars,
+    usdc,
+    policy,
+    usedToday,
+    lastRebalanceAt,
+    agent,
+    agentExpiry,
+    paused,
+    proposalCount,
+  ] = await Promise.all([
     client.getBalance({ address: vault }),
-    client.readContract({ address: usdcToken, abi: erc20Abi, functionName: "balanceOf", args: [vault] }),
+    client.readContract({
+      address: usdcToken,
+      abi: erc20Abi,
+      functionName: "balanceOf",
+      args: [vault],
+    }),
     client.readContract({ ...v, functionName: "policy" }),
     client.readContract({ ...v, functionName: "usedToday" }),
     client.readContract({ ...v, functionName: "lastRebalanceAt" }),
@@ -184,8 +239,11 @@ export async function readVault(
     client.readContract({ ...v, functionName: "proposalCount" }),
   ]);
   const ids: bigint[] = [];
-  for (let id = proposalCount; id >= 1n && proposalCount - id < MAX_PROPOSALS_SCANNED; id--) ids.push(id);
-  const proposals = await Promise.all(ids.map((id) => client.readContract({ ...v, functionName: "getProposal", args: [id] })));
+  for (let id = proposalCount; id >= 1n && proposalCount - id < MAX_PROPOSALS_SCANNED; id--)
+    ids.push(id);
+  const proposals = await Promise.all(
+    ids.map((id) => client.readContract({ ...v, functionName: "getProposal", args: [id] })),
+  );
   const pending: PendingProposal[] = [];
   proposals.forEach((p, i) => {
     // Status enum: 0 None, 1 Pending, 2 Executed, 3 Rejected.
@@ -222,7 +280,12 @@ export async function readVault(
 // ---------------------------------------------------------------- quotes
 
 /** `address(0)` stands for HBAR, as in the vault's Trade; the path uses the WHBAR token instead. */
-export function swapPath(tokenIn: Address, tokenOut: Address, fee: number, whbar: Address): `0x${string}` {
+export function swapPath(
+  tokenIn: Address,
+  tokenOut: Address,
+  fee: number,
+  whbar: Address,
+): `0x${string}` {
   const a = tokenIn === zeroAddress ? whbar : tokenIn;
   const b = tokenOut === zeroAddress ? whbar : tokenOut;
   return encodePacked(["address", "uint24", "address"], [a, fee, b]);

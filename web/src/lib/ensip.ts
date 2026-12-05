@@ -17,7 +17,10 @@ export class EnsipError extends Error {
 // ---------------------------------------------------------------- ENSIP-25 / ENSIP-26
 
 /** `agent-registration[<erc7930 hex, lowercase, 0x>][<agentId>]`; the record value should be "1". */
-export function agentRegistrationKey(registry7930Hex: `0x${string}` | string, agentId: string | bigint): string {
+export function agentRegistrationKey(
+  registry7930Hex: `0x${string}` | string,
+  agentId: string | bigint,
+): string {
   decodeEvm(registry7930Hex); // validates: well-formed EVM interoperable address
   const reg = registry7930Hex.toLowerCase();
   let id: string;
@@ -62,7 +65,8 @@ export function evmCoinType(chainId: number | bigint): bigint {
 // ---------------------------------------------------------------- ENSIP-28
 
 function chainIdDec(chainId: number | bigint): string {
-  const id = typeof chainId === "bigint" ? chainId : Number.isSafeInteger(chainId) ? BigInt(chainId) : null;
+  const id =
+    typeof chainId === "bigint" ? chainId : Number.isSafeInteger(chainId) ? BigInt(chainId) : null;
   if (id === null || id < BigInt(0)) throw new EnsipError(`invalid chain id: ${String(chainId)}`);
   return id.toString(10);
 }
@@ -124,7 +128,8 @@ export function consentTypedData(args: {
   expiresAt: number | bigint;
 }) {
   if (!isHex(args.node) || args.node.length !== 66) throw new EnsipError("node must be bytes32");
-  if (!Number.isSafeInteger(args.nameChainId) || args.nameChainId < 1) throw new EnsipError("invalid name chain id");
+  if (!Number.isSafeInteger(args.nameChainId) || args.nameChainId < 1)
+    throw new EnsipError("invalid name chain id");
   return {
     domain: { name: CONSENT_DOMAIN_NAME, version: "1", chainId: args.nameChainId },
     types: CONSENT_TYPES,
@@ -141,7 +146,10 @@ export function consentTypedData(args: {
 /** abi.encode(uint256 expiresAt, bytes signature) for `accounts[<id>][<account>]`. */
 export function encodeAccountProof(expiresAt: number | bigint, signature: Hex): Hex {
   if (!isHex(signature)) throw new EnsipError("signature must be hex");
-  return encodeAbiParameters([{ type: "uint256" }, { type: "bytes" }], [BigInt(expiresAt), signature]);
+  return encodeAbiParameters(
+    [{ type: "uint256" }, { type: "bytes" }],
+    [BigInt(expiresAt), signature],
+  );
 }
 
 // ---------------------------------------------------------------- ENSIP-31
@@ -179,7 +187,8 @@ const POINTER_RE = /^hedera:(testnet|mainnet):((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(
 
 /** `hedera:testnet:0.0.123` */
 export function formatLogPointer(network: HederaNetwork, topicId: string): string {
-  if (network !== "testnet" && network !== "mainnet") throw new EnsipError(`unknown network: ${String(network)}`);
+  if (network !== "testnet" && network !== "mainnet")
+    throw new EnsipError(`unknown network: ${String(network)}`);
   if (!TOPIC_RE.test(topicId)) throw new EnsipError(`invalid topic id: ${topicId}`);
   return `hedera:${network}:${topicId}`;
 }

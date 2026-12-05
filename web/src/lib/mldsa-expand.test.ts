@@ -8,8 +8,16 @@ import { chunk, expandedKeyHash, expandPublicKey } from "./mldsa-expand";
 // contracts/test/MlDsaAdapter.t.sol, so byte equality here means the key is in the form the verifier accepts.
 const fixture = (file: string) =>
   JSON.parse(
-    readFileSync(fileURLToPath(new URL(`../../../contracts/test/fixtures/${file}`, import.meta.url)), "utf8"),
-  ) as { scheme: string; publicKey: `0x${string}`; expandedKey: `0x${string}`; expandedKeyHash: `0x${string}` };
+    readFileSync(
+      fileURLToPath(new URL(`../../../contracts/test/fixtures/${file}`, import.meta.url)),
+      "utf8",
+    ),
+  ) as {
+    scheme: string;
+    publicKey: `0x${string}`;
+    expandedKey: `0x${string}`;
+    expandedKeyHash: `0x${string}`;
+  };
 
 describe.each([
   ["ML-DSA-44", ["mldsa44.json", "mldsa44-other.json"], 21_216],

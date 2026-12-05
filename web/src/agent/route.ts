@@ -25,7 +25,8 @@ export type RouteResult =
   | { mode: "hold"; reason: string; invalid?: boolean; trade?: undefined };
 
 export function minOutFor(quoteOut: bigint, maxSlippageBps: number): bigint {
-  if (!Number.isInteger(maxSlippageBps) || maxSlippageBps < 0 || maxSlippageBps > 10_000) throw new Error("bad slippage bps");
+  if (!Number.isInteger(maxSlippageBps) || maxSlippageBps < 0 || maxSlippageBps > 10_000)
+    throw new Error("bad slippage bps");
   return (quoteOut * BigInt(10_000 - maxSlippageBps)) / 10_000n;
 }
 
@@ -37,7 +38,8 @@ export function routeDecision(input: RouteInput): RouteResult {
 
   const amountIn = BigInt(d.amountIn);
   const minOut = minOutFor(quoteOut, vault.policy.maxSlippageBps);
-  if (minOut === 0n) return { mode: "hold", reason: "quote too small: minOut rounds to zero", invalid: true };
+  if (minOut === 0n)
+    return { mode: "hold", reason: "quote too small: minOut rounds to zero", invalid: true };
 
   const sellHbar = d.sell === "HBAR";
   // HBAR value in tinybars: what is paid when selling HBAR, what is expected back when buying it.

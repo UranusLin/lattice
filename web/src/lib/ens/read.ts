@@ -40,8 +40,22 @@ import {
 } from "../ensip";
 import { decodeEvm } from "../erc7930";
 import { AGENT_REGISTRY_HINT_RECORD, HEDERA_TESTNET_CHAIN_ID, parseRegistryHint } from "./build";
-import { DEFAULT_SEPOLIA_RPC, ENS_SEPOLIA, SEPOLIA_CHAIN_ID, permissionedResolverAbi, resolverProfileAbi, universalResolverAbi } from "./contracts";
-import { decodeAccountProof, decodeAccounts, decodePqKey, verifyConsentProof, type AccountProof, type ConsentCheck } from "./decode";
+import {
+  DEFAULT_SEPOLIA_RPC,
+  ENS_SEPOLIA,
+  SEPOLIA_CHAIN_ID,
+  permissionedResolverAbi,
+  resolverProfileAbi,
+  universalResolverAbi,
+} from "./contracts";
+import {
+  decodeAccountProof,
+  decodeAccounts,
+  decodePqKey,
+  verifyConsentProof,
+  type AccountProof,
+  type ConsentCheck,
+} from "./decode";
 import type { PqAlg } from "../pq";
 
 export type ReadOptions = {
@@ -58,15 +72,23 @@ export type ReadOptions = {
 let defaultClient: PublicClient | undefined;
 
 export function sepoliaClient(rpcUrl?: string): PublicClient {
-  if (rpcUrl) return createPublicClient({ chain: sepolia, transport: http(rpcUrl) }) as PublicClient;
-  defaultClient ??= createPublicClient({ chain: sepolia, transport: http(DEFAULT_SEPOLIA_RPC) }) as PublicClient;
+  if (rpcUrl)
+    return createPublicClient({ chain: sepolia, transport: http(rpcUrl) }) as PublicClient;
+  defaultClient ??= createPublicClient({
+    chain: sepolia,
+    transport: http(DEFAULT_SEPOLIA_RPC),
+  }) as PublicClient;
   return defaultClient;
 }
 
 const nowSec = () => BigInt(Math.floor(Date.now() / 1000));
 
 function isRevert(e: unknown): boolean {
-  return e instanceof BaseError && e.walk((x) => x instanceof ContractFunctionRevertedError) instanceof ContractFunctionRevertedError;
+  return (
+    e instanceof BaseError &&
+    e.walk((x) => x instanceof ContractFunctionRevertedError) instanceof
+      ContractFunctionRevertedError
+  );
 }
 
 /** The resolver the Universal Resolver finds for `name` (zero address -> null). */
@@ -82,10 +104,18 @@ export async function findResolver(name: string, opts: ReadOptions = {}): Promis
 }
 
 /** ENSIP-24 data record via the Universal Resolver. Missing name/resolver/record -> null. */
-export async function getEnsData(name: string, key: string, opts: ReadOptions = {}): Promise<Hex | null> {
+export async function getEnsData(
+  name: string,
+  key: string,
+  opts: ReadOptions = {},
+): Promise<Hex | null> {
   const client = opts.client ?? sepoliaClient();
   const norm = normalize(name);
-  const call = encodeFunctionData({ abi: resolverProfileAbi, functionName: "data", args: [namehash(norm), key] });
+  const call = encodeFunctionData({
+    abi: resolverProfileAbi,
+    functionName: "data",
+    args: [namehash(norm), key],
+  });
   try {
     const [result] = await client.readContract({
       address: ENS_SEPOLIA.universalResolver,
@@ -93,7 +123,11 @@ export async function getEnsData(name: string, key: string, opts: ReadOptions = 
       functionName: "resolve",
       args: [dnsEncodeName(norm), call],
     });
-    const value = decodeFunctionResult({ abi: resolverProfileAbi, functionName: "data", data: result });
+    const value = decodeFunctionResult({
+      abi: resolverProfileAbi,
+      functionName: "data",
+      data: result,
+    });
     return value === "0x" ? null : value;
   } catch (e) {
     if (isRevert(e)) return null;
@@ -102,14 +136,26 @@ export async function getEnsData(name: string, key: string, opts: ReadOptions = 
 }
 
 /** ENSIP-5 text via viem (Universal Resolver). Empty -> null. */
-export async function getText(name: string, key: string, opts: ReadOptions = {}): Promise<string | null> {
+export async function getText(
+  name: string,
+  key: string,
+  opts: ReadOptions = {},
+): Promise<string | null> {
   const client = opts.client ?? sepoliaClient();
-  const v = await client.getEnsText({ name: normalize(name), key, universalResolverAddress: ENS_SEPOLIA.universalResolver });
+  const v = await client.getEnsText({
+    name: normalize(name),
+    key,
+    universalResolverAddress: ENS_SEPOLIA.universalResolver,
+  });
   return v ? v : null;
 }
 
 /** ENSIP-9/11 address via viem (Universal Resolver). */
-export async function getAddr(name: string, coinType: bigint | undefined, opts: ReadOptions = {}): Promise<Address | null> {
+export async function getAddr(
+  name: string,
+  coinType: bigint | undefined,
+  opts: ReadOptions = {},
+): Promise<Address | null> {
   const client = opts.client ?? sepoliaClient();
   const v = await client.getEnsAddress({
     name: normalize(name),
@@ -134,11 +180,29 @@ export async function readRecordDirect(
   const node = namehash(norm);
   const call =
     record.kind === "addr"
-      ? encodeFunctionData({ abi: resolverProfileAbi, functionName: "addr", args: [node, record.coinType] })
-      : encodeFunctionData({ abi: resolverProfileAbi, functionName: record.kind, args: [node, record.key] });
-  const raw = await client.readContract({ address: resolver, abi: permissionedResolverAbi, functionName: "resolve", args: [dnsEncodeName(norm), call] });
-  if (record.kind === "text") return decodeFunctionResult({ abi: resolverProfileAbi, functionName: "text", data: raw });
-  return decodeFunctionResult({ abi: resolverProfileAbi, functionName: record.kind === "addr" ? "addr" : "data", data: raw });
+      ? encodeFunctionData({
+          abi: resolverProfileAbi,
+          functionName: "addr",
+          args: [node, record.coinType],
+        })
+      : encodeFunctionData({
+          abi: resolverProfileAbi,
+          functionName: record.kind,
+          args: [node, record.key],
+        });
+  const raw = await client.readContract({
+    address: resolver,
+    abi: permissionedResolverAbi,
+    functionName: "resolve",
+    args: [dnsEncodeName(norm), call],
+  });
+  if (record.kind === "text")
+    return decodeFunctionResult({ abi: resolverProfileAbi, functionName: "text", data: raw });
+  return decodeFunctionResult({
+    abi: resolverProfileAbi,
+    functionName: record.kind === "addr" ? "addr" : "data",
+    data: raw,
+  });
 }
 
 export type AccountConsentResult = ConsentCheck & {
@@ -161,7 +225,13 @@ async function checkConsent(
     const code = await opts.accountChainClient.getCode({ address: account });
     codeChecked = true;
     if (code && code !== "0x") {
-      return { valid: false, reason: "account has code: ERC-1271 verification is not supported here", account, listed, codeChecked };
+      return {
+        valid: false,
+        reason: "account has code: ERC-1271 verification is not supported here",
+        account,
+        listed,
+        codeChecked,
+      };
     }
   }
   const check = await verifyConsentProof({
@@ -173,7 +243,15 @@ async function checkConsent(
     now: opts.now ?? nowSec(),
   });
   if (check.valid && !listed) {
-    return { valid: false, reason: `account is not listed in ${accountsKey(chainId)}`, signer: check.signer, expiresAt: check.expiresAt, account, listed, codeChecked };
+    return {
+      valid: false,
+      reason: `account is not listed in ${accountsKey(chainId)}`,
+      signer: check.signer,
+      expiresAt: check.expiresAt,
+      account,
+      listed,
+      codeChecked,
+    };
   }
   return { ...check, account, listed, codeChecked };
 }
@@ -189,7 +267,10 @@ export async function verifyAccountConsent(
   account: Address,
   opts: ReadOptions = {},
 ): Promise<AccountConsentResult> {
-  const [list, proofHex] = await Promise.all([getEnsData(name, accountsKey(chainId), opts), getEnsData(name, accountProofKey(chainId, account), opts)]);
+  const [list, proofHex] = await Promise.all([
+    getEnsData(name, accountsKey(chainId), opts),
+    getEnsData(name, accountProofKey(chainId, account), opts),
+  ]);
   let listed = false;
   try {
     listed = decodeAccounts(list).some((a) => a.toLowerCase() === account.toLowerCase());
@@ -200,7 +281,13 @@ export async function verifyAccountConsent(
   try {
     proof = decodeAccountProof(proofHex);
   } catch {
-    return { valid: false, reason: "proof record is not abi.encode(uint256, bytes)", account, listed, codeChecked: false };
+    return {
+      valid: false,
+      reason: "proof record is not abi.encode(uint256, bytes)",
+      account,
+      listed,
+      codeChecked: false,
+    };
   }
   return checkConsent(name, chainId, account, listed, proof, opts);
 }
@@ -247,7 +334,20 @@ export async function resolveAgent(
 ): Promise<AgentProfile> {
   const norm = normalize(name);
   const errors: string[] = [];
-  const [resolver, addr60, addrHedera, context, web, mcp, log, hint, accountsHex, payHex, pq65, pq44] = await Promise.all([
+  const [
+    resolver,
+    addr60,
+    addrHedera,
+    context,
+    web,
+    mcp,
+    log,
+    hint,
+    accountsHex,
+    payHex,
+    pq65,
+    pq44,
+  ] = await Promise.all([
     findResolver(norm, opts),
     getAddr(norm, undefined, opts),
     getAddr(norm, evmCoinType(HEDERA_TESTNET_CHAIN_ID), opts),
@@ -265,7 +365,11 @@ export async function resolveAgent(
   // ENSIP-25
   const wanted: { registry7930: Hex; agentId: string; source: AgentRegistration["source"] }[] = [];
   if (opts.registry7930 !== undefined && opts.agentId !== undefined) {
-    wanted.push({ registry7930: opts.registry7930.toLowerCase() as Hex, agentId: String(opts.agentId), source: "hint" });
+    wanted.push({
+      registry7930: opts.registry7930.toLowerCase() as Hex,
+      agentId: String(opts.agentId),
+      source: "hint",
+    });
   } else if (hint) {
     const parsed = parseRegistryHint(hint);
     if (parsed) wanted.push({ ...parsed, source: "agent-registry" });
@@ -276,7 +380,16 @@ export async function resolveAgent(
       const key = agentRegistrationKey(w.registry7930, w.agentId);
       const value = await getText(norm, key, opts);
       const { chainId, address } = decodeEvm(w.registry7930);
-      return { registry7930: w.registry7930, chainId, registry: address, agentId: w.agentId, key, value, verified: !!value, source: w.source };
+      return {
+        registry7930: w.registry7930,
+        chainId,
+        registry: address,
+        agentId: w.agentId,
+        key,
+        value,
+        verified: !!value,
+        source: w.source,
+      };
     }),
   );
 
@@ -289,12 +402,22 @@ export async function resolveAgent(
   }
   const accountProofs = await Promise.all(
     accounts296.map(async (account) => {
-      const proofHex = await getEnsData(norm, accountProofKey(HEDERA_TESTNET_CHAIN_ID, account), opts);
+      const proofHex = await getEnsData(
+        norm,
+        accountProofKey(HEDERA_TESTNET_CHAIN_ID, account),
+        opts,
+      );
       let proof: AccountProof | null = null;
       try {
         proof = decodeAccountProof(proofHex);
       } catch {
-        return { valid: false as const, reason: "proof record is not abi.encode(uint256, bytes)", account, listed: true, codeChecked: false };
+        return {
+          valid: false as const,
+          reason: "proof record is not abi.encode(uint256, bytes)",
+          account,
+          listed: true,
+          codeChecked: false,
+        };
       }
       return checkConsent(norm, HEDERA_TESTNET_CHAIN_ID, account, true, proof, opts);
     }),
@@ -312,7 +435,10 @@ export async function resolveAgent(
 
   // Project-defined pq-key
   let pqKey: AgentProfile["pqKey"] = null;
-  for (const [alg, value] of [["ML-DSA-65", pq65], ["ML-DSA-44", pq44]] as const) {
+  for (const [alg, value] of [
+    ["ML-DSA-65", pq65],
+    ["ML-DSA-44", pq44],
+  ] as const) {
     if (pqKey || !value) continue;
     try {
       pqKey = decodePqKey(alg, value);
@@ -326,7 +452,12 @@ export async function resolveAgent(
     resolver,
     addr60,
     addrHedera,
-    texts: { "agent-context": context, "agent-endpoint[web]": web, "agent-endpoint[mcp]": mcp, "agent-log": log },
+    texts: {
+      "agent-context": context,
+      "agent-endpoint[web]": web,
+      "agent-endpoint[mcp]": mcp,
+      "agent-log": log,
+    },
     registrations,
     accounts296,
     accountProofs,

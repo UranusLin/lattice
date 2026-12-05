@@ -29,7 +29,12 @@ export type TickDeps = {
   feeds: {
     readMarket(): Promise<MarketSummary>;
     readVault(): Promise<VaultState>;
-    quote(args: { tokenIn: Address; tokenOut: Address; fee: number; amountIn: bigint }): Promise<bigint>;
+    quote(args: {
+      tokenIn: Address;
+      tokenOut: Address;
+      fee: number;
+      amountIn: bigint;
+    }): Promise<bigint>;
   };
   model: DecisionModel;
   hcs: {
@@ -92,7 +97,10 @@ function errMsg(e: unknown): string {
 }
 
 /** Chain head from the topic tail, preferring the in-memory record when it is newer. */
-export function chainHead(tail: EnvelopeEntry[], memory: TickMemory): { seq: number; hash: Hex } | null {
+export function chainHead(
+  tail: EnvelopeEntry[],
+  memory: TickMemory,
+): { seq: number; hash: Hex } | null {
   let head: { seq: number; hash: Hex } | null = null;
   for (let i = tail.length - 1; i >= 0; i--) {
     const e = tail[i];
@@ -134,18 +142,29 @@ function recentDecisions(tail: EnvelopeEntry[]): DecisionInput["recent"] {
     const outcome = records.find((o) => o.kind === "outcome" && o.ref === h);
     const action = typeof d.action === "string" ? d.action : "invalid";
     const summary =
-      action === "rebalance" ? `sell ${String(d.amountIn)} ${String(d.sell)} for ${String(d.buy)}` : typeof d.rationale === "string" ? d.rationale.slice(0, 120) : "";
+      action === "rebalance"
+        ? `sell ${String(d.amountIn)} ${String(d.sell)} for ${String(d.buy)}`
+        : typeof d.rationale === "string"
+          ? d.rationale.slice(0, 120)
+          : "";
     out.push({ ts: r.ts, action, summary, ...(outcome?.status ? { status: outcome.status } : {}) });
   }
   return out.slice(-RECENT_DECISIONS);
 }
 
-export function buildInput(market: MarketSummary, vault: VaultState, usdcPerHbar: bigint, recent: DecisionInput["recent"], nowSec: number): DecisionInput {
+export function buildInput(
+  market: MarketSummary,
+  vault: VaultState,
+  usdcPerHbar: bigint,
+  recent: DecisionInput["recent"],
+  nowSec: number,
+): DecisionInput {
   const band = bandFor(market.volatility, market.trend);
   const s = suggest(vault.hbar, vault.usdc, usdcPerHbar, band);
   const usdcInHbar = usdcPerHbar > 0n ? (vault.usdc * ONE_HBAR) / usdcPerHbar : 0n;
   const total = vault.hbar + usdcInHbar;
-  const remaining = vault.policy.dailyLimit > vault.usedToday ? vault.policy.dailyLimit - vault.usedToday : 0n;
+  const remaining =
+    vault.policy.dailyLimit > vault.usedToday ? vault.policy.dailyLimit - vault.usedToday : 0n;
   return {
     now: nowSec,
     market: {
@@ -174,7 +193,10 @@ export function buildInput(market: MarketSummary, vault: VaultState, usdcPerHbar
       highPct: pct(band.high, 1),
       deviationPct: pct(s.deviation, 2),
     },
-    suggestion: s.action === "hold" ? { action: "hold" } : { action: "rebalance", sell: s.sell, buy: s.buy, amountIn: s.amountIn.toString() },
+    suggestion:
+      s.action === "hold"
+        ? { action: "hold" }
+        : { action: "rebalance", sell: s.sell, buy: s.buy, amountIn: s.amountIn.toString() },
     policy: {
       maxPerTrade: vault.policy.maxPerTrade.toString(),
       dailyLimit: vault.policy.dailyLimit.toString(),
@@ -182,7 +204,8 @@ export function buildInput(market: MarketSummary, vault: VaultState, usdcPerHbar
       remainingToday: remaining.toString(),
       maxSlippageBps: vault.policy.maxSlippageBps,
       cooldownSec: vault.policy.cooldown,
-      cooldownReadyAt: vault.lastRebalanceAt === 0 ? 0 : vault.lastRebalanceAt + vault.policy.cooldown,
+      cooldownReadyAt:
+        vault.lastRebalanceAt === 0 ? 0 : vault.lastRebalanceAt + vault.policy.cooldown,
       paused: vault.paused,
       agentExpiry: String(vault.agentExpiry),
     },
@@ -231,9 +254,16 @@ async function recordReadFailure(
   try {
     const sub = await deps.hcs.submit(deps.sign(record));
     memory.last = { seq: record.seq, hash, ts: now };
-    return { status: "read_failed", message: reason, outcome: { seq: record.seq, hash, hcsSeq: sub.sequenceNumber } };
+    return {
+      status: "read_failed",
+      message: reason,
+      outcome: { seq: record.seq, hash, hcsSeq: sub.sequenceNumber },
+    };
   } catch (e) {
-    return { status: "read_failed", message: `${reason}; failure record not written: ${errMsg(e)}` };
+    return {
+      status: "read_failed",
+      message: `${reason}; failure record not written: ${errMsg(e)}`,
+    };
   }
 }
 
@@ -245,7 +275,10 @@ async function tick(deps: TickDeps): Promise<TickResult> {
   const tail = await deps.hcs.readLatest(TAIL_ENVELOPES);
   const pending = inFlightDecision(tail, now);
   if (pending && !(memory.last && memory.last.seq > pending.seq)) {
-    return { status: "in_flight", message: `decision seq ${pending.seq} has no outcome yet (${now - pending.ts}s old)` };
+    return {
+      status: "in_flight",
+      message: `decision seq ${pending.seq} has no outcome yet (${now - pending.ts}s old)`,
+    };
   }
   const head = chainHead(tail, memory);
 
@@ -254,7 +287,12 @@ async function tick(deps: TickDeps): Promise<TickResult> {
   let market: MarketSummary, vault: VaultState, usdcPerHbar: bigint;
   try {
     [market, vault] = await Promise.all([deps.feeds.readMarket(), deps.feeds.readVault()]);
-    usdcPerHbar = await deps.feeds.quote({ tokenIn: zeroAddress, tokenOut: deps.usdc, fee: deps.fee, amountIn: ONE_HBAR });
+    usdcPerHbar = await deps.feeds.quote({
+      tokenIn: zeroAddress,
+      tokenOut: deps.usdc,
+      fee: deps.fee,
+      amountIn: ONE_HBAR,
+    });
   } catch (e) {
     return recordReadFailure(deps, memory, head, now, `read failed: ${errMsg(e)}`);
   }
@@ -269,7 +307,12 @@ async function tick(deps: TickDeps): Promise<TickResult> {
     raw = undefined;
     modelError = errMsg(e);
   }
-  if (modelError === null && raw && typeof raw === "object" && typeof (raw as { modelError?: unknown }).modelError === "string") {
+  if (
+    modelError === null &&
+    raw &&
+    typeof raw === "object" &&
+    typeof (raw as { modelError?: unknown }).modelError === "string"
+  ) {
     modelError = (raw as { modelError: string }).modelError;
   }
 
@@ -278,7 +321,8 @@ async function tick(deps: TickDeps): Promise<TickResult> {
   const v = validateDecision(raw, { balances });
   let route: RouteResult | null = null;
   let quoteOut: bigint | null = null;
-  let invalidReason: string | null = modelError !== null ? `model error: ${modelError}` : v.ok ? null : v.reason;
+  let invalidReason: string | null =
+    modelError !== null ? `model error: ${modelError}` : v.ok ? null : v.reason;
   if (v.ok && v.decision.action === "rebalance") {
     const d = v.decision;
     try {
@@ -288,13 +332,27 @@ async function tick(deps: TickDeps): Promise<TickResult> {
         fee: deps.fee,
         amountIn: BigInt(d.amountIn),
       });
-      route = routeDecision({ decision: d, quoteOut, vault, usdc: deps.usdc, fee: deps.fee, nowSec: now });
+      route = routeDecision({
+        decision: d,
+        quoteOut,
+        vault,
+        usdc: deps.usdc,
+        fee: deps.fee,
+        nowSec: now,
+      });
       if (route.mode === "hold" && route.invalid) invalidReason = route.reason;
     } catch (e) {
       invalidReason = `quote failed: ${errMsg(e)}`;
     }
   } else if (v.ok) {
-    route = routeDecision({ decision: v.decision, quoteOut: 0n, vault, usdc: deps.usdc, fee: deps.fee, nowSec: now });
+    route = routeDecision({
+      decision: v.decision,
+      quoteOut: 0n,
+      vault,
+      usdc: deps.usdc,
+      fee: deps.fee,
+      nowSec: now,
+    });
   }
 
   // 4. Decision record (before acting).
@@ -310,7 +368,9 @@ async function tick(deps: TickDeps): Promise<TickResult> {
       confidence: d.confidence.toFixed(2),
       mode: route.mode,
       ...(quoteOut !== null ? { expectedOut: quoteOut.toString() } : {}),
-      ...(route.trade ? { trade: tradeJson(route.trade), valueTinybars: route.value.toString() } : {}),
+      ...(route.trade
+        ? { trade: tradeJson(route.trade), valueTinybars: route.value.toString() }
+        : {}),
       ...(route.reason ? { routeReason: route.reason } : {}),
     };
   } else {
@@ -334,7 +394,11 @@ async function tick(deps: TickDeps): Promise<TickResult> {
   try {
     dSub = await deps.hcs.submit(deps.sign(decisionRecord));
   } catch (e) {
-    return { status: "hcs_failed", message: `decision not recorded, no action taken: ${errMsg(e)}`, decision: decisionJson };
+    return {
+      status: "hcs_failed",
+      message: `decision not recorded, no action taken: ${errMsg(e)}`,
+      decision: decisionJson,
+    };
   }
   memory.last = { seq: decisionRecord.seq, hash: dHash, ts: now };
 
@@ -355,7 +419,10 @@ async function tick(deps: TickDeps): Promise<TickResult> {
   } else {
     let res: ActResult;
     try {
-      res = route.mode === "rebalance" ? await deps.act.rebalance(route.trade, dHash) : await deps.act.propose(route.trade, dHash);
+      res =
+        route.mode === "rebalance"
+          ? await deps.act.rebalance(route.trade, dHash)
+          : await deps.act.propose(route.trade, dHash);
     } catch (e) {
       res = { status: "failed", error: errMsg(e) };
     }
@@ -394,7 +461,12 @@ async function tick(deps: TickDeps): Promise<TickResult> {
 
   return {
     status: "done",
-    decision: { seq: decisionRecord.seq, hash: dHash, hcsSeq: dSub.sequenceNumber, record: decisionRecord },
+    decision: {
+      seq: decisionRecord.seq,
+      hash: dHash,
+      hcsSeq: dSub.sequenceNumber,
+      record: decisionRecord,
+    },
     outcome: {
       seq: outcomeRecord.seq,
       hash: oHash,
