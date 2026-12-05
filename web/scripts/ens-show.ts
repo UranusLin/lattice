@@ -8,6 +8,7 @@
  */
 import { keccak256, toHex, type Hex } from "viem";
 import { resolveAgent } from "../src/lib/ens/read";
+import { verifyRegistration } from "../src/lib/ens/registration";
 import { args, hederaPublic, sepoliaPublic } from "./ens-lib";
 
 async function main() {
@@ -36,15 +37,23 @@ async function main() {
   line("resolver", p.resolver);
   line("addr (60)", p.addr60);
   line("addr (Hedera testnet)", p.addrHedera);
-  for (const [k, v] of Object.entries(p.texts)) line(k, v === null ? null : JSON.stringify(v));
+  for (const [k, v] of Object.entries(p.texts)) line(k, v == null ? null : JSON.stringify(v));
+  line(
+    "vault (parsed)",
+    p.vault ? `${p.vault.address} on chain ${p.vault.chainId}` : (p.vaultError ?? null),
+  );
   if (p.registrations.length === 0)
     line("ENSIP-25", "no registration hint (agent-registry text) found");
   for (const r of p.registrations) {
-    line(
-      "ENSIP-25",
-      `${r.verified ? "verified" : "NOT verified"}: agent ${r.agentId} in ${r.registry} on chain ${r.chainId} (${r.source})`,
-    );
+    line("ENSIP-25", `agent ${r.agentId} in ${r.registry} on chain ${r.chainId} (${r.source})`);
     line("  key", r.key);
+    line("  name record", r.nameRecordSet ? "set" : "NOT set");
+    const v = await verifyRegistration(p.name, r, { nameRecordValue: r.value });
+    line(
+      "  registry side",
+      `${v.registry}${v.owner ? `, owner ${v.owner}` : ""}${v.uri ? `, file ${v.uri}` : ""}${v.detail ? ` (${v.detail})` : ""}`,
+    );
+    line("  two-way link", v.nameRecord && v.registry === "ok" ? "verified" : "NOT verified");
   }
   line("accounts[296]", p.accounts296.join(", ") || null);
   for (const c of p.accountProofs) {

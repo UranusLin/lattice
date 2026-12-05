@@ -6,7 +6,9 @@ import {
   concat,
   encodeAbiParameters,
   encodeFunctionData,
+  getAddress,
   getCreate2Address,
+  isAddress,
   keccak256,
   namehash,
   stringToHex,
@@ -232,6 +234,46 @@ export function parseRegistryHint(value: string): { registry7930: Hex; agentId: 
 export const HEDERA_TESTNET_CHAIN_ID = 296;
 export const ETH_COIN_TYPE = BigInt(60);
 
+/** Project-defined text record: the agent's vault as a CAIP-10 account id, `eip155:296:<address>`. */
+export const AGENT_VAULT_RECORD = "agent-vault";
+
+/** `eip155:<chainId>:<checksummed address>` (CAIP-10). */
+export function formatCaip10(chainId: number, address: Address | string): string {
+  if (!Number.isSafeInteger(chainId) || chainId < 1)
+    throw new EnsBuildError(`invalid chain id: ${chainId}`);
+  if (!isAddress(address, { strict: false }))
+    throw new EnsBuildError(`invalid address: ${address}`);
+  return `eip155:${chainId}:${getAddress(address)}`;
+}
+
+const CAIP10_EIP155 = /^eip155:([1-9][0-9]{0,15}):(0x[0-9a-fA-F]{40})$/;
+
+/**
+ * Strict CAIP-10 parser for EVM accounts: `eip155:<decimal chain id, no leading zeros>:<0x + 40 hex>`.
+ * Mixed-case addresses must carry a valid EIP-55 checksum. No surrounding whitespace. Returns null
+ * for anything else.
+ */
+export function parseCaip10(value: string): { chainId: number; address: Address } | null {
+  if (typeof value !== "string") return null;
+  const m = CAIP10_EIP155.exec(value);
+  if (!m) return null;
+  const chainId = Number(m[1]);
+  if (!Number.isSafeInteger(chainId)) return null;
+  const hex = m[2].slice(2);
+  const mixed = hex !== hex.toLowerCase() && hex !== hex.toUpperCase();
+  if (mixed && !isAddress(m[2], { strict: true })) return null;
+  return { chainId, address: getAddress(m[2]) };
+}
+
+/**
+ * Text records the owner delegates to the agent (ens-delegate). ens-records writes them only when they
+ * are empty on chain, so it does not overwrite what the agent wrote with its own role.
+ */
+export const DELEGATED_TEXT_KEYS: readonly string[] = [
+  AGENT_CONTEXT_RECORD,
+  agentEndpointKey("web"),
+];
+
 export type AgentRecordInput = {
   agentAddress: Address;
   context: string;
@@ -239,6 +281,8 @@ export type AgentRecordInput = {
   /** Written only when an MCP endpoint is actually served. */
   mcpEndpoint?: string;
   log: { network: HederaNetwork; topicId: string };
+  /** Vault on Hedera testnet, written as `agent-vault` = `eip155:296:<address>`. */
+  vault?: Address;
   /** ERC-8004 registration (ENSIP-25); omitted until the agent is registered. */
   registration?: { registry7930: Hex; agentId: string };
   /** ENSIP-28 proof signed by the agent key (see ens-consent). */
@@ -263,6 +307,12 @@ export function agentRecords(input: AgentRecordInput): RecordSpec[] {
     key: AGENT_LOG_RECORD,
     value: formatLogPointer(input.log.network, input.log.topicId),
   });
+  if (input.vault)
+    records.push({
+      kind: "text",
+      key: AGENT_VAULT_RECORD,
+      value: formatCaip10(HEDERA_TESTNET_CHAIN_ID, input.vault),
+    });
   if (input.registration) {
     const { registry7930, agentId } = input.registration;
     records.push({

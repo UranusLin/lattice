@@ -36,6 +36,8 @@ export const ensConfigSchema = z.object({
       .string()
       .regex(/^\d+\.\d+\.\d+$/)
       .optional(),
+    /** Vault contract on Hedera testnet; published as text `agent-vault` = `eip155:296:<vault>`. */
+    vault: address.optional(),
   }),
   /** ERC-20 tokens listed after native HBAR in `payment-preference`, all on Hedera testnet (296). */
   paymentTokens: z.array(address).default([]),

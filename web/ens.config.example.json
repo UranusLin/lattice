@@ -5,7 +5,8 @@
   "agentContext": "Lattice treasury agent on Hedera testnet. Trades HBAR within owner-set limits; larger trades need an ML-DSA approval. Every decision is a signed record on HCS (see agent-log). Project-defined records: pq-key[ml-dsa-65], agent-log, agent-registry.",
   "hedera": {
     "network": "testnet",
-    "topicId": "0.0.0"
+    "topicId": "0.0.0",
+    "vault": "0x0000000000000000000000000000000000000000"
   },
   "paymentTokens": ["0x0000000000000000000000000000000000001549"],
   "erc8004": {

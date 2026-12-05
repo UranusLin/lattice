@@ -2,7 +2,7 @@
  * Write every Lattice record on the agent name's own Permissioned Resolver (spec 5.3).
  *
  *   pnpm tsx scripts/ens-records.ts --name <agent name> --config ens.config.json
- *        [--public agent-public.json] [--consent agent-consent.json] [--dry-run]
+ *        [--public agent-public.json] [--consent agent-consent.json] [--force-delegated] [--dry-run]
  *
  * Records: addr 60 and Hedera testnet coin type -> agent address; text agent-context,
  * agent-endpoint[web] (and [mcp] if configured), agent-log, agent-registry (project helper) and the
@@ -10,17 +10,27 @@
  * accounts[296], accounts-chains, accounts[296][<agent>] (ENSIP-28 proof from ens-consent),
  * payment-preference (HBAR + configured tokens on 296), pq-key[ml-dsa-65] (raw key from agent-public.json).
  *
+ * Also text agent-vault = eip155:296:<vault> (project-defined) when hedera.vault is in the config.
+ *
  * Idempotent: each record is read from the resolver first and only changed records are written.
+ * Records delegated to the agent (agent-context, agent-endpoint[web]) are written only while empty
+ * on chain, so the owner does not overwrite what the agent wrote; --force-delegated overrides that.
  * Gas is measured per record by simulation, and records are grouped into multicalls under 8M gas
  * each (the 1952-byte pq-key alone is about 6.9M). Env: ENS_OWNER_PRIVATE_KEY, SEPOLIA_RPC_URL.
  */
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { namehash, type Hex } from "viem";
+import { namehash, zeroAddress, type Hex } from "viem";
 import { privateKeyToAccount, generatePrivateKey } from "viem/accounts";
 import { sepolia } from "viem/chains";
 import { normalize } from "viem/ens";
-import { agentRecords, recordLabel, splitByGas, type RecordSpec } from "../src/lib/ens/build";
+import {
+  DELEGATED_TEXT_KEYS,
+  agentRecords,
+  recordLabel,
+  splitByGas,
+  type RecordSpec,
+} from "../src/lib/ens/build";
 import {
   agentConsentSchema,
   agentName as cfgAgentName,
@@ -55,10 +65,11 @@ async function main() {
     config: { type: "string" },
     public: { type: "string", default: path.join(WEB_DIR, "agent-public.json") },
     consent: { type: "string", default: path.join(WEB_DIR, "agent-consent.json") },
+    "force-delegated": { type: "boolean", default: false },
   });
   if (a.help || !a.name || !a.config) {
     console.log(
-      "usage: tsx scripts/ens-records.ts --name <agent name> --config ens.config.json [--public agent-public.json] [--consent agent-consent.json] [--dry-run]",
+      "usage: tsx scripts/ens-records.ts --name <agent name> --config ens.config.json [--public agent-public.json] [--consent agent-consent.json] [--force-delegated] [--dry-run]",
     );
     process.exit(a.help ? 0 : 1);
   }
@@ -126,6 +137,8 @@ async function main() {
   }
   if (!cfg.hedera.topicId || cfg.hedera.topicId === "0.0.0")
     fail("config hedera.topicId is not set (agent-log needs the HCS topic)");
+  if (cfg.hedera.vault === zeroAddress) fail("config hedera.vault is the zero-address placeholder");
+  if (!cfg.hedera.vault) console.log("  config hedera.vault not set: agent-vault is skipped");
   if (!cfg.erc8004.agentId)
     console.log(
       "  config erc8004.agentId not set: ENSIP-25 agent-registration and agent-registry are skipped",
@@ -137,6 +150,7 @@ async function main() {
     webEndpoint: cfg.siteUrl,
     mcpEndpoint: cfg.mcpEndpoint,
     log: { network: cfg.hedera.network, topicId: cfg.hedera.topicId },
+    vault: cfg.hedera.vault,
     registration: cfg.erc8004.agentId
       ? { registry7930: HEDERA_REGISTRY_7930, agentId: cfg.erc8004.agentId }
       : undefined,
@@ -164,6 +178,18 @@ async function main() {
     );
     // Text compares exactly; addr/data are hex and compare case-insensitively.
     const same = r.kind === "text" ? cur === r.value : cur.toLowerCase() === r.value.toLowerCase();
+    if (
+      !same &&
+      r.kind === "text" &&
+      DELEGATED_TEXT_KEYS.includes(r.key) &&
+      cur !== "" &&
+      !a["force-delegated"]
+    ) {
+      console.log(
+        `  keep    ${recordLabel(r)}: left as written by the agent (--force-delegated to overwrite)`,
+      );
+      continue;
+    }
     console.log(`  ${same ? "same   " : "change "} ${recordLabel(r)}`);
     if (!same) changed.push(r);
   }

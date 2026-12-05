@@ -39,7 +39,13 @@ import {
   type PaymentEntry,
 } from "../ensip";
 import { decodeEvm } from "../erc7930";
-import { AGENT_REGISTRY_HINT_RECORD, HEDERA_TESTNET_CHAIN_ID, parseRegistryHint } from "./build";
+import {
+  AGENT_REGISTRY_HINT_RECORD,
+  AGENT_VAULT_RECORD,
+  HEDERA_TESTNET_CHAIN_ID,
+  parseCaip10,
+  parseRegistryHint,
+} from "./build";
 import {
   DEFAULT_SEPOLIA_RPC,
   ENS_SEPOLIA,
@@ -299,7 +305,12 @@ export type AgentRegistration = {
   agentId: string;
   key: string;
   value: string | null;
-  /** ENSIP-25: the record on the name is non-empty. (The registry-side half is checked by the caller.) */
+  /**
+   * ENSIP-25 name side only: the record on the name is non-empty. This is NOT full verification;
+   * call verifyRegistration() (./registration) for the registry side.
+   */
+  nameRecordSet: boolean;
+  /** @deprecated Same value as `nameRecordSet`; kept until the UI switches. Not a full ENSIP-25 check. */
   verified: boolean;
   source: "hint" | "agent-registry";
 };
@@ -314,7 +325,13 @@ export type AgentProfile = {
     "agent-endpoint[web]": string | null;
     "agent-endpoint[mcp]": string | null;
     "agent-log": string | null;
+    /** Project-defined: the vault as CAIP-10 `eip155:296:<address>`. Always set by resolveAgent. */
+    "agent-vault"?: string | null;
   };
+  /** Parsed `agent-vault`; null when absent or malformed. Always set by resolveAgent. */
+  vault?: { chainId: number; address: Address } | null;
+  /** Set when `agent-vault` exists but is not a strict CAIP-10 EVM account id. */
+  vaultError?: string;
   registrations: AgentRegistration[];
   accounts296: Address[];
   accountProofs: AccountConsentResult[];
@@ -342,6 +359,7 @@ export async function resolveAgent(
     web,
     mcp,
     log,
+    vaultText,
     hint,
     accountsHex,
     payHex,
@@ -355,6 +373,7 @@ export async function resolveAgent(
     getText(norm, agentEndpointKey("web"), opts),
     getText(norm, agentEndpointKey("mcp"), opts),
     getText(norm, AGENT_LOG_RECORD, opts),
+    getText(norm, AGENT_VAULT_RECORD, opts),
     getText(norm, AGENT_REGISTRY_HINT_RECORD, opts),
     getEnsData(norm, accountsKey(HEDERA_TESTNET_CHAIN_ID), opts),
     getEnsData(norm, PAYMENT_PREFERENCE_RECORD, opts),
@@ -387,11 +406,18 @@ export async function resolveAgent(
         agentId: w.agentId,
         key,
         value,
+        nameRecordSet: !!value,
         verified: !!value,
         source: w.source,
       };
     }),
   );
+
+  // Project-defined agent-vault (CAIP-10)
+  const vault = vaultText ? parseCaip10(vaultText) : null;
+  const vaultError =
+    vaultText && !vault ? `${AGENT_VAULT_RECORD}: not a CAIP-10 eip155 account id` : undefined;
+  if (vaultError) errors.push(vaultError);
 
   // ENSIP-28
   let accounts296: Address[] = [];
@@ -457,7 +483,10 @@ export async function resolveAgent(
       "agent-endpoint[web]": web,
       "agent-endpoint[mcp]": mcp,
       "agent-log": log,
+      "agent-vault": vaultText,
     },
+    vault,
+    ...(vaultError ? { vaultError } : {}),
     registrations,
     accounts296,
     accountProofs,

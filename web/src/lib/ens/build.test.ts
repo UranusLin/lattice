@@ -5,6 +5,10 @@ import { accountProofKey, encodeAccountProof, evmCoinType } from "../ensip";
 import { generateKey } from "../pq";
 import {
   AGENT_REGISTRY_HINT_RECORD,
+  AGENT_VAULT_RECORD,
+  DELEGATED_TEXT_KEYS,
+  formatCaip10,
+  parseCaip10,
   agentRecords,
   agentResolverVersion,
   ethLabel,
@@ -215,5 +219,63 @@ describe("splitByGas", () => {
     const gas = [3, 3, 3, 10, 1].map(BigInt);
     expect(splitByGas(gas.length, (i) => gas[i], BigInt(7))).toEqual([[0, 1], [2], [3], [4]]);
     expect(splitByGas(0, () => BigInt(0), BigInt(1))).toEqual([]);
+  });
+});
+
+describe("agent-vault (CAIP-10)", () => {
+  const V = "0x8004A818BFB912233c491871b3d84c89A494BD9e";
+  it("formats checksummed and round-trips", () => {
+    expect(AGENT_VAULT_RECORD).toBe("agent-vault");
+    const s = formatCaip10(296, V.toLowerCase());
+    expect(s).toBe(`eip155:296:${V}`);
+    expect(parseCaip10(s)).toEqual({ chainId: 296, address: V });
+    expect(parseCaip10(`eip155:296:${V.toLowerCase()}`)).toEqual({ chainId: 296, address: V });
+    expect(parseCaip10(`eip155:296:0x${V.slice(2).toUpperCase()}`)).toEqual({
+      chainId: 296,
+      address: V,
+    });
+  });
+
+  it("rejects anything not strictly eip155:<id>:<address>", () => {
+    for (const bad of [
+      "",
+      `eip155:0296:${V}`,
+      `eip155:0:${V}`,
+      `eip155:-1:${V}`,
+      `eip155:296:${V} `,
+      ` eip155:296:${V}`,
+      `EIP155:296:${V}`,
+      `solana:296:${V}`,
+      `eip155:296:${V.slice(0, -1)}`,
+      `eip155:296:${V}00`,
+      `eip155:296:0x8004a818BFB912233c491871b3d84c89A494BD9e`, // bad checksum
+      `eip155::${V}`,
+      `eip155:296`,
+      `eip155:99999999999999999999:${V}`,
+      V,
+    ]) {
+      expect(parseCaip10(bad), bad).toBeNull();
+    }
+    expect(() => formatCaip10(0, V)).toThrow();
+    expect(() => formatCaip10(296, "0x12")).toThrow();
+  });
+
+  it("agentRecords writes agent-vault after agent-log when a vault is given", () => {
+    const pq = generateKey("ML-DSA-65");
+    const recs = agentRecords({
+      agentAddress: AGENT,
+      context: "c",
+      webEndpoint: "https://x.example",
+      log: { network: "testnet", topicId: "0.0.1" },
+      vault: V,
+      payment: [{ chainId: 296 }],
+      pqKey: { alg: "ML-DSA-65", publicKey: pq.publicKey },
+    });
+    const labels = recs.map(recordLabel);
+    expect(labels.indexOf("text agent-vault")).toBe(labels.indexOf("text agent-log") + 1);
+    expect(recs.find((r) => r.kind === "text" && r.key === "agent-vault")).toMatchObject({
+      value: `eip155:296:${V}`,
+    });
+    expect(DELEGATED_TEXT_KEYS).toEqual(["agent-context", "agent-endpoint[web]"]);
   });
 });
