@@ -17,6 +17,9 @@ contract VaultTest is Test {
     uint256 constant DAILY = 250 * HBAR;
     uint32 constant COOLDOWN = 10 minutes;
     uint256 constant T0 = 1_765_000_000;
+    uint24 constant FEE = 1500;
+    uint256 constant MAX_IN = 1000 * TOK; // token units
+    uint256 constant DAILY_IN = 1500 * TOK; // token units
 
     address owner = makeAddr("owner");
     address agentAddr = makeAddr("agent");
@@ -41,7 +44,8 @@ contract VaultTest is Test {
     event Proposed(uint256 indexed id, bytes32 indexed recordHash, Vault.Trade trade, uint64 expiresAt);
     event Approved(uint256 indexed id);
     event Rejected(uint256 indexed id);
-    event TokenAllowed(address indexed token);
+    event TokenAllowed(address indexed token, uint24 fee, uint256 maxInPerTrade, uint256 dailyInLimit);
+    event TokenDisallowed(address indexed token);
 
     function setUp() public {
         vm.warp(T0);
@@ -58,7 +62,7 @@ contract VaultTest is Test {
         token.mint(address(vault), 10_000 * TOK);
 
         vm.startPrank(owner);
-        vault.allowToken(address(token));
+        vault.allowToken(address(token), _cfg(), _allowSig(vault, address(token), _cfg()));
         vault.setAgent(agentAddr, uint64(T0 + 30 days), _sig(vault.setAgentDigest(agentAddr, uint64(T0 + 30 days))));
         vm.stopPrank();
     }
@@ -67,6 +71,26 @@ contract VaultTest is Test {
 
     function _policy() internal pure returns (Vault.Policy memory) {
         return Vault.Policy({maxPerTrade: MAX_TRADE, dailyLimit: DAILY, maxSlippageBps: 100, cooldown: COOLDOWN});
+    }
+
+    function _cfg() internal pure returns (Vault.TokenConfig memory) {
+        return Vault.TokenConfig({allowed: true, fee: FEE, maxInPerTrade: MAX_IN, dailyInLimit: DAILY_IN});
+    }
+
+    function _allowSig(Vault v, address tkn, Vault.TokenConfig memory c) internal view returns (bytes memory) {
+        return _sig(v.allowTokenDigest(tkn, c.fee, c.maxInPerTrade, c.dailyInLimit));
+    }
+
+    function _allowToken(Vault v, address tkn, Vault.TokenConfig memory c) internal {
+        bytes memory s = _allowSig(v, tkn, c);
+        vm.prank(owner);
+        v.allowToken(tkn, c, s);
+    }
+
+    function _associate(address tkn) internal {
+        bytes memory s = _allowSig(vault, tkn, _cfg());
+        vm.prank(owner);
+        vault.associate(tkn, _cfg(), s);
     }
 
     function _newVault(address key) internal returns (Vault) {
@@ -144,7 +168,13 @@ contract VaultTest is Test {
         assertTrue(vault.isTokenAllowed(address(token)));
         assertFalse(vault.isTokenAllowed(address(0xdead)));
         assertEq(vault.usedToday(), 0);
-        assertEq(vault.pqNonce(), 1); // setAgent in setUp
+        assertEq(vault.pqNonce(), 2); // allowToken + setAgent in setUp
+        (bool allowed, uint24 fee, uint256 maxIn, uint256 dailyIn) = vault.tokenConfig(address(token));
+        assertTrue(allowed);
+        assertEq(fee, FEE);
+        assertEq(maxIn, MAX_IN);
+        assertEq(dailyIn, DAILY_IN);
+        assertEq(vault.tokenUsedToday(address(token)), 0);
     }
 
     // ---------------------------------------------------------------- swaps: shape and recipient
@@ -264,8 +294,7 @@ contract VaultTest is Test {
         vault.rebalance(t, bytes32(0));
 
         MockERC20 other = new MockERC20("O", "O", 6);
-        vm.prank(owner);
-        vault.allowToken(address(other));
+        _allowToken(vault, address(other), _cfg());
         t = _sell(TOK, 1);
         t.tokenOut = address(other); // token -> token
         vm.prank(agentAddr);
@@ -331,8 +360,9 @@ contract VaultTest is Test {
     function test_maxPerTrade_tokenIn_minOutOneLargeSaleReverts() public {
         router.setRate(HBAR, TOK);
         vm.prank(agentAddr);
-        vm.expectRevert(abi.encodeWithSelector(Vault.OverTradeLimit.selector, 5000 * HBAR, MAX_TRADE));
-        vault.rebalance(_sell(5000 * TOK, 1), bytes32(0));
+        vm.expectRevert(abi.encodeWithSelector(Vault.OverTradeLimit.selector, 500 * HBAR, MAX_TRADE));
+        vault.rebalance(_sell(500 * TOK, 1), bytes32(0));
+        assertEq(vault.tokenUsedToday(address(token)), 0);
         assertEq(vault.usedToday(), 0);
         assertEq(vault.lastRebalanceAt(), 0);
     }
@@ -466,9 +496,11 @@ contract VaultTest is Test {
         vm.expectRevert(Vault.NotOwner.selector);
         vault.unpause("");
         vm.expectRevert(Vault.NotOwner.selector);
-        vault.associate(address(token));
+        vault.associate(address(token), _cfg(), "");
         vm.expectRevert(Vault.NotOwner.selector);
-        vault.allowToken(address(token));
+        vault.allowToken(address(token), _cfg(), "");
+        vm.expectRevert(Vault.NotOwner.selector);
+        vault.disallowToken(address(token));
         vm.stopPrank();
     }
 
@@ -605,7 +637,7 @@ contract VaultTest is Test {
         vm.expectRevert(Vault.InsufficientOutput.selector);
         vault.approve(id, s);
         assertEq(uint8(vault.getProposal(id).status), uint8(Vault.Status.Pending));
-        assertEq(vault.pqNonce(), 1, "nonce not consumed by a reverted approve");
+        assertEq(vault.pqNonce(), 2, "nonce not consumed by a reverted approve");
     }
 
     function test_approve_worksAfterAgentExpires() public {
@@ -660,6 +692,15 @@ contract VaultTest is Test {
             _manualDigest(vault, keccak256("LATTICE_WITHDRAW"), n, keccak256(abi.encode(address(token), 5, owner)))
         );
         assertEq(vault.unpauseDigest(), _manualDigest(vault, keccak256("LATTICE_UNPAUSE"), n, keccak256(abi.encode())));
+        assertEq(
+            vault.allowTokenDigest(address(token), FEE, MAX_IN, DAILY_IN),
+            _manualDigest(
+                vault,
+                keccak256("LATTICE_ALLOW_TOKEN"),
+                n,
+                keccak256(abi.encode(address(token), uint256(FEE), MAX_IN, DAILY_IN))
+            )
+        );
 
         Vault.Trade memory t = _buy(500 * HBAR);
         uint256 id = _propose(t);
@@ -693,6 +734,7 @@ contract VaultTest is Test {
     function test_pq_vaultBinding() public {
         Vault other = _newVault(pqKey);
         // bring other vault to the same nonce
+        _allowToken(other, address(token), _cfg());
         _setAgent(other, agentAddr, uint64(T0 + 30 days));
         assertEq(other.pqNonce(), vault.pqNonce());
 
@@ -817,26 +859,25 @@ contract VaultTest is Test {
         _mockHts(tkn, 22);
         vm.expectCall(HTS, abi.encodeWithSignature("associateToken(address,address)", address(vault), tkn));
         vm.expectEmit(address(vault));
-        emit TokenAllowed(tkn);
-        vm.prank(owner);
-        vault.associate(tkn);
+        emit TokenAllowed(tkn, FEE, MAX_IN, DAILY_IN);
+        _associate(tkn);
         assertTrue(vault.isTokenAllowed(tkn));
     }
 
     function test_associate_alreadyAssociated() public {
         address tkn = makeAddr("hts");
         _mockHts(tkn, 194);
-        vm.prank(owner);
-        vault.associate(tkn);
+        _associate(tkn);
         assertTrue(vault.isTokenAllowed(tkn));
     }
 
     function test_associate_failureCode() public {
         address tkn = makeAddr("hts");
         _mockHts(tkn, 167);
+        bytes memory s = _allowSig(vault, tkn, _cfg());
         vm.prank(owner);
         vm.expectRevert(abi.encodeWithSelector(Vault.AssociateFailed.selector, int64(167)));
-        vault.associate(tkn);
+        vault.associate(tkn, _cfg(), s);
         assertFalse(vault.isTokenAllowed(tkn));
     }
 
@@ -844,8 +885,164 @@ contract VaultTest is Test {
         address tkn = makeAddr("hts");
         vm.etch(HTS, hex"00");
         vm.mockCallRevert(HTS, abi.encodeWithSignature("associateToken(address,address)", address(vault), tkn), "nope");
+        bytes memory s = _allowSig(vault, tkn, _cfg());
         vm.prank(owner);
         vm.expectRevert(abi.encodeWithSelector(Vault.AssociateFailed.selector, int64(-1)));
-        vault.associate(tkn);
+        vault.associate(tkn, _cfg(), s);
+    }
+
+    function test_associate_badPqSignature() public {
+        address tkn = makeAddr("hts");
+        _mockHts(tkn, 22);
+        bytes memory wrong = _allowSig(vault, tkn, Vault.TokenConfig(true, FEE, MAX_IN + 1, DAILY_IN));
+        vm.startPrank(owner);
+        vm.expectRevert(Vault.BadPqSignature.selector);
+        vault.associate(tkn, _cfg(), "");
+        vm.expectRevert(Vault.BadPqSignature.selector);
+        vault.associate(tkn, _cfg(), wrong);
+        vm.stopPrank();
+        assertFalse(vault.isTokenAllowed(tkn));
+    }
+
+    // ---------------------------------------------------------------- per-token config
+
+    // PoC from review: a compromised agent sells the whole token balance for 1 tinybar via a bad pool.
+    function test_poc_dumpWholeBalanceForOneTinybar_reverts() public {
+        uint256 bal = token.balanceOf(address(vault));
+        router.setRate(1, bal); // the pool pays 1 tinybar for the whole balance
+        vm.prank(agentAddr);
+        vm.expectRevert(abi.encodeWithSelector(Vault.OverTokenTradeLimit.selector, address(token), bal, MAX_IN));
+        vault.rebalance(_sell(bal, 1), bytes32(0));
+        assertEq(token.balanceOf(address(vault)), bal);
+    }
+
+    function test_tokenCaps_exactLimitDailyAndRollover() public {
+        router.setRate(1, TOK); // 1 tinybar per token: HBAR limits never bind here
+        _rebalance(_sell(MAX_IN, 1)); // exactly maxInPerTrade
+        assertEq(vault.tokenUsedToday(address(token)), MAX_IN);
+        vm.warp(block.timestamp + COOLDOWN);
+        vm.prank(agentAddr);
+        vm.expectRevert(abi.encodeWithSelector(Vault.OverTokenTradeLimit.selector, address(token), MAX_IN + 1, MAX_IN));
+        vault.rebalance(_sell(MAX_IN + 1, 1), bytes32(0));
+        _rebalance(_sell(DAILY_IN - MAX_IN, 1)); // exactly dailyInLimit
+        assertEq(vault.tokenUsedToday(address(token)), DAILY_IN);
+        vm.warp(block.timestamp + COOLDOWN);
+        vm.prank(agentAddr);
+        vm.expectRevert(
+            abi.encodeWithSelector(Vault.OverTokenDailyLimit.selector, address(token), DAILY_IN + 1, DAILY_IN)
+        );
+        vault.rebalance(_sell(1, 1), bytes32(0));
+
+        vm.warp((block.timestamp / 1 days + 1) * 1 days);
+        assertEq(vault.tokenUsedToday(address(token)), 0);
+        _rebalance(_sell(MAX_IN, 1));
+        assertEq(vault.tokenUsedToday(address(token)), MAX_IN);
+        assertEq(vault.tokenDailyUsed(address(token), T0 / 1 days), DAILY_IN, "yesterday's bucket kept");
+    }
+
+    function test_tokenCap_notConsumedOnRevert() public {
+        router.setRate(HBAR, TOK);
+        vm.prank(agentAddr);
+        vm.expectRevert(abi.encodeWithSelector(Vault.OverTradeLimit.selector, 200 * HBAR, MAX_TRADE));
+        vault.rebalance(_sell(200 * TOK, 1), bytes32(0)); // token cap ok, HBAR received too high
+        assertEq(vault.tokenUsedToday(address(token)), 0);
+    }
+
+    function test_hbarIn_doesNotTouchTokenCaps() public {
+        _rebalance(_buy(50 * HBAR));
+        assertEq(vault.tokenUsedToday(address(token)), 0);
+    }
+
+    function test_wrongFee_rebalanceProposeApprove() public {
+        Vault.Trade memory t = _buy(HBAR);
+        t.fee = 3000;
+        vm.startPrank(agentAddr);
+        vm.expectRevert(abi.encodeWithSelector(Vault.WrongFee.selector, uint24(3000), FEE));
+        vault.rebalance(t, bytes32(0));
+        vm.expectRevert(abi.encodeWithSelector(Vault.WrongFee.selector, uint24(3000), FEE));
+        vault.propose(t, bytes32(0));
+        t = _sell(TOK, 1);
+        t.fee = 500;
+        vm.expectRevert(abi.encodeWithSelector(Vault.WrongFee.selector, uint24(500), FEE));
+        vault.rebalance(t, bytes32(0));
+        vm.stopPrank();
+
+        // a proposal made under fee 1500; the owner then re-pins the pool to 3000
+        uint256 id = _propose(_buy(500 * HBAR));
+        _allowToken(vault, address(token), Vault.TokenConfig(true, 3000, MAX_IN, DAILY_IN));
+        bytes memory s = _sig(vault.approveDigest(id));
+        vm.prank(owner);
+        vm.expectRevert(abi.encodeWithSelector(Vault.WrongFee.selector, FEE, uint24(3000)));
+        vault.approve(id, s);
+    }
+
+    function test_allowToken_setsConfigAndIgnoresAllowedFlag() public {
+        address tkn = address(new MockERC20("N", "N", 18));
+        Vault.TokenConfig memory c = Vault.TokenConfig({allowed: false, fee: 3000, maxInPerTrade: 7, dailyInLimit: 9});
+        vm.expectEmit(address(vault));
+        emit TokenAllowed(tkn, 3000, 7, 9);
+        _allowToken(vault, tkn, c);
+        (bool allowed, uint24 fee, uint256 maxIn, uint256 dailyIn) = vault.tokenConfig(tkn);
+        assertTrue(allowed);
+        assertEq(fee, 3000);
+        assertEq(maxIn, 7);
+        assertEq(dailyIn, 9);
+    }
+
+    function test_allowToken_badPqSignature() public {
+        address tkn = address(new MockERC20("N", "N", 18));
+        Vault.TokenConfig memory c = _cfg();
+        bytes memory forOther = _allowSig(vault, address(0xdead), c);
+        bytes memory higherCap = _allowSig(vault, tkn, Vault.TokenConfig(true, FEE, MAX_IN * 10, DAILY_IN));
+        vm.startPrank(owner);
+        vm.expectRevert(Vault.BadPqSignature.selector);
+        vault.allowToken(tkn, c, "");
+        vm.expectRevert(Vault.BadPqSignature.selector);
+        vault.allowToken(tkn, c, forOther);
+        vm.expectRevert(Vault.BadPqSignature.selector);
+        vault.allowToken(tkn, c, higherCap);
+        vm.stopPrank();
+        assertFalse(vault.isTokenAllowed(tkn));
+    }
+
+    function test_allowToken_replayFails() public {
+        address tkn = address(new MockERC20("N", "N", 18));
+        bytes memory s = _allowSig(vault, tkn, _cfg());
+        vm.startPrank(owner);
+        vault.allowToken(tkn, _cfg(), s);
+        vault.disallowToken(tkn);
+        vm.expectRevert(Vault.BadPqSignature.selector);
+        vault.allowToken(tkn, _cfg(), s); // same signature, nonce has moved
+        vm.stopPrank();
+        assertFalse(vault.isTokenAllowed(tkn));
+    }
+
+    function test_disallowToken_blocksTradesAndPendingApprovals() public {
+        uint256 id = _propose(_buy(500 * HBAR));
+        vm.expectEmit(address(vault));
+        emit TokenDisallowed(address(token));
+        vm.prank(owner);
+        vault.disallowToken(address(token));
+        assertFalse(vault.isTokenAllowed(address(token)));
+
+        vm.prank(agentAddr);
+        vm.expectRevert(abi.encodeWithSelector(Vault.TokenNotAllowed.selector, address(token)));
+        vault.rebalance(_buy(HBAR), bytes32(0));
+
+        bytes memory s = _sig(vault.approveDigest(id));
+        vm.prank(owner);
+        vm.expectRevert(abi.encodeWithSelector(Vault.TokenNotAllowed.selector, address(token)));
+        vault.approve(id, s);
+        assertEq(uint8(vault.getProposal(id).status), uint8(Vault.Status.Pending));
+    }
+
+    function test_approve_aboveTokenCapSucceeds() public {
+        router.setRate(1, TOK);
+        uint256 amt = 5 * MAX_IN;
+        uint256 id = _propose(_sell(amt, 1));
+        uint256 before = token.balanceOf(address(vault));
+        _approve(id);
+        assertEq(token.balanceOf(address(vault)), before - amt);
+        assertEq(vault.tokenUsedToday(address(token)), 0, "approval consumes no token cap");
     }
 }

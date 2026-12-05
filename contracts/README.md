@@ -10,9 +10,9 @@ facades) and trades them through the SaucerSwap V2 SwapRouter. Every trade has H
 - **Agent** (`rebalance`, `propose`): an address with an expiry. `rebalance` executes a trade within the policy:
   `maxPerTrade`, `dailyLimit` (bucket keyed by `block.timestamp / 1 days`) and `cooldown` between rebalances. Larger
   trades go through `propose`, which stores the trade for one hour.
-- **Owner**: `approve` executes a pending proposal outside the limits. `approve`, `setPolicy`, `setAgent`, `withdraw` and
-  `unpause` all need an extra post-quantum (ML-DSA) signature, checked through `IPqVerifier`. `reject` and `pause` do
-  not need one, because they move no money.
+- **Owner**: `approve` executes a pending proposal outside the limits. `approve`, `setPolicy`, `setAgent`, `withdraw`,
+  `unpause`, `allowToken` and `associate` all need an extra post-quantum (ML-DSA) signature, checked through
+  `IPqVerifier`. `reject`, `pause` and `disallowToken` do not need one, because they only narrow what can happen.
 - **PQ digest**: `keccak256(abi.encode(TAG, block.chainid, address(vault), pqNonce, payloadHash))`. The nonce
   increments on every successful check. The `*Digest()` view helpers return the digest for the current nonce, so
   clients never re-implement the encoding.
@@ -20,20 +20,40 @@ facades) and trades them through the SaucerSwap V2 SwapRouter. Every trade has H
   uses `approve(router, amountIn)`, then `multicall([exactInput(recipient = router), unwrapWHBAR(minOut, vault)])`,
   then resets any leftover allowance to 0. The vault never calls WHBAR directly. Output is checked by the vault's own
   balance delta (`>= minOut`).
-- **HTS**: `associate(token)` calls the system contract `0x167` (`associateToken`; result 22 or 194 is accepted) and
-  allowlists the token. `allowToken` allowlists a plain ERC-20.
+- **Tokens**: each token has an owner-set `TokenConfig { allowed, fee, maxInPerTrade, dailyInLimit }`.
+  - `associate(token, cfg, pqSig)` calls the HTS system contract `0x167` (`associateToken`; result 22 or 194 is
+    accepted) and then allows the token with `cfg`.
+  - `allowToken(token, cfg, pqSig)` does the same without association, for plain ERC-20s.
+  - Both share the digest `allowTokenDigest(token, fee, maxInPerTrade, dailyInLimit)` (tag `LATTICE_ALLOW_TOKEN`).
+    `cfg.allowed` is ignored and set to true.
+  - `disallowToken(token)` removes a token. Pending proposals for it can then no longer be approved.
 
 ## Unit rule
 
 Inside the contract, every HBAR amount is **tinybars (8 decimals)**: `msg.value`, balances, `maxPerTrade` and
 `dailyLimit`. Never use `1 ether`. JSON-RPC `value` is in weibars (18 decimals), so scripts must convert.
 
-A trade's HBAR value for the limits is:
+## Limits
 
-- HBAR→token: `amountIn`.
-- Token→HBAR: the HBAR actually received. It is pre-checked with `minOut` and re-checked after the swap.
+What bounds an agent `rebalance` in each direction:
 
-`maxSlippageBps` is advisory. On testnet there is no oracle, so on-chain the vault only enforces `minOut > 0`.
+- **HBAR→token**: the HBAR value limits only. `amountIn` (tinybars) must be within `maxPerTrade`, and today's HBAR usage
+  plus `amountIn` must be within `dailyLimit`.
+- **Token→HBAR**: both of the following.
+  - The token's own caps, in token units: `amountIn <= maxInPerTrade`, and today's token usage (`tokenUsedToday`) plus
+    `amountIn` must be within `dailyInLimit`. These caps bound how much of the vault a compromised agent key can sell,
+    even into a manipulated pool that pays almost nothing.
+  - The HBAR value limits, charged with the HBAR actually received. This is pre-checked with `minOut` and re-checked on
+    the balance delta after the swap.
+- **Both directions**: the cooldown since the last successful rebalance, and the pinned pool. `trade.fee` must equal
+  `tokenConfig[token].fee`, otherwise `WrongFee`. The agent cannot pick a different, thinner pool.
+
+Owner approvals of proposals skip the HBAR limits, the token caps and the cooldown, and consume none of them. The pinned
+fee, the allowlist, `minOut > 0`, the deadline and pause still apply.
+
+Slippage: `maxSlippageBps` is stored for the agent and the dashboard but not enforced on-chain. The testnet pool price is
+unrelated to the Chainlink price, so an oracle bound would block every trade. The agent computes `minOut` from the pool
+quote, and the contract only requires `minOut > 0` and delivery of at least `minOut`.
 
 ## Errors
 
@@ -51,6 +71,9 @@ A trade's HBAR value for the limits is:
 | `Cooldown(readyAt)` | the cooldown since the last rebalance has not elapsed |
 | `DeadlinePassed()` | `block.timestamp > trade.deadline` |
 | `InsufficientOutput()` | the vault received less than `minOut` |
+| `OverTokenTradeLimit(token, amountIn, max)` | token sold above `maxInPerTrade` (token units) |
+| `OverTokenDailyLimit(token, wouldUse, limit)` | today's token sales would exceed `dailyInLimit` |
+| `WrongFee(given, expected)` | `trade.fee` is not the token's pinned pool fee |
 | `ProposalNotPending(id)` | the proposal is unknown, already executed or rejected |
 | `ProposalExpired(id)` | the proposal is past its one-hour expiry |
 | `BadPqSignature()` | the PQ signature does not verify for the current digest |
@@ -61,7 +84,8 @@ A trade's HBAR value for the limits is:
 
 `Executed(recordHash, proposalId, tokenIn, tokenOut, amountIn, amountOut, viaApproval)` (`proposalId` is 0 for a
 rebalance), `Proposed(id, recordHash, trade, expiresAt)`, `Approved(id)`, `Rejected(id)`, `PolicySet(policy)`,
-`AgentSet(agent, expiry)`, `Withdrawn(token, amount, to)`, `PauseSet(paused)`, `TokenAllowed(token)`.
+`AgentSet(agent, expiry)`, `Withdrawn(token, amount, to)`, `PauseSet(paused)`,
+`TokenAllowed(token, fee, maxInPerTrade, dailyInLimit)`, `TokenDisallowed(token)`.
 
 ## Build and test
 

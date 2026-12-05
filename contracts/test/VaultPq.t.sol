@@ -21,9 +21,26 @@ contract VaultPqTest is PqTestBase {
     address constant TOKEN = 0x1A77000000000000000000000000000000000002;
     address constant AGENT = 0x1a77000000000000000000000000000000000003;
     uint64 constant AGENT_EXPIRY = uint64(T0 + 30 days);
+    uint24 constant TOKEN_FEE = 1500;
+    uint256 constant TOKEN_MAX_IN = 1000e6; // token units (6 decimals)
+    uint256 constant TOKEN_DAILY_IN = 1500e6;
 
     address owner = makeAddr("owner");
     address whbar = makeAddr("whbar");
+
+    /// allowToken at nonce 0 with the committed fixture signature (owner prank active).
+    function _allowToken(Vault vault, string memory file) internal {
+        string memory j = vm.readFile(string.concat("test/fixtures/", file));
+        assertEq(
+            vault.allowTokenDigest(TOKEN, TOKEN_FEE, TOKEN_MAX_IN, TOKEN_DAILY_IN),
+            vm.parseJsonBytes32(j, ".allowTokenDigest"),
+            "allowToken digest drifted: regenerate"
+        );
+        Vault.TokenConfig memory cfg = Vault.TokenConfig({
+            allowed: true, fee: TOKEN_FEE, maxInPerTrade: TOKEN_MAX_IN, dailyInLimit: TOKEN_DAILY_IN
+        });
+        vault.allowToken(TOKEN, cfg, vm.parseJsonBytes(j, ".allowTokenSignature"));
+    }
 
     function _run(uint256 level, string memory file) internal {
         vm.chainId(31337);
@@ -45,7 +62,7 @@ contract VaultPqTest is PqTestBase {
         vm.deal(VAULT, 10_000 * HBAR);
 
         vm.startPrank(owner);
-        vault.allowToken(TOKEN);
+        _allowToken(vault, file);
         assertEq(vault.setAgentDigest(AGENT, AGENT_EXPIRY), f.setAgentDigest, "setAgent digest drifted: regenerate");
         vault.setAgent(AGENT, AGENT_EXPIRY, f.setAgentSignature);
         vm.stopPrank();
@@ -74,7 +91,7 @@ contract VaultPqTest is PqTestBase {
         console.log("Vault.approve gas (call frame), ML-DSA level", level, g - gasleft());
 
         assertEq(uint8(vault.getProposal(id).status), uint8(Vault.Status.Executed));
-        assertEq(vault.pqNonce(), 2);
+        assertEq(vault.pqNonce(), 3);
         assertEq(MockERC20(TOKEN).balanceOf(VAULT), 500 * HBAR);
 
         // replay at the next nonce fails

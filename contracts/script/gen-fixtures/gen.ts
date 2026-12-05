@@ -35,18 +35,28 @@ const AGENT_EXPIRY = T0 + 30n * 86400n;
 const HBAR = 100_000_000n; // tinybars
 const TRADE = { tokenIn: 0n, tokenOut: TOKEN, fee: 1500n, amountIn: 500n * HBAR, minOut: 500n * HBAR, deadline: T0 + 7200n };
 const PROPOSAL_ID = 1n;
+// TokenConfig for TOKEN (token units, 6 decimals); cfg.allowed is not part of the digest
+const TOKEN_FEE = 1500n;
+const TOKEN_MAX_IN = 1_000_000_000n;
+const TOKEN_DAILY_IN = 1_500_000_000n;
 
+const TAG_ALLOW_TOKEN = kc(utf8('LATTICE_ALLOW_TOKEN'));
 const TAG_SET_AGENT = kc(utf8('LATTICE_SET_AGENT'));
 const TAG_APPROVE = kc(utf8('LATTICE_APPROVE'));
 const vaultDigest = (tag: Uint8Array, nonce: bigint, payloadHash: Uint8Array) =>
   kc(enc(tag, word(CHAIN_ID), word(VAULT), word(nonce), payloadHash));
 
-// setAgent at nonce 0, then approve(1) at nonce 1
-const SET_AGENT_DIGEST = vaultDigest(TAG_SET_AGENT, 0n, kc(enc(word(AGENT), word(AGENT_EXPIRY))));
+// allowToken at nonce 0, setAgent at nonce 1, then approve(1) at nonce 2
+const ALLOW_TOKEN_DIGEST = vaultDigest(
+  TAG_ALLOW_TOKEN,
+  0n,
+  kc(enc(word(TOKEN), word(TOKEN_FEE), word(TOKEN_MAX_IN), word(TOKEN_DAILY_IN))),
+);
+const SET_AGENT_DIGEST = vaultDigest(TAG_SET_AGENT, 1n, kc(enc(word(AGENT), word(AGENT_EXPIRY))));
 const tradeHash = kc(
   enc(word(TRADE.tokenIn), word(TRADE.tokenOut), word(TRADE.fee), word(TRADE.amountIn), word(TRADE.minOut), word(TRADE.deadline)),
 );
-const APPROVE_DIGEST = vaultDigest(TAG_APPROVE, 1n, kc(enc(word(PROPOSAL_ID), tradeHash)));
+const APPROVE_DIGEST = vaultDigest(TAG_APPROVE, 2n, kc(enc(word(PROPOSAL_ID), tradeHash)));
 
 // ---- adapter fixtures ---------------------------------------------------------------------------------------
 const DIGEST = kc(utf8('lattice adapter fixture digest'));
@@ -68,6 +78,8 @@ function make(p: Params, alg: typeof ml_dsa44, seedLabel: string) {
     expandedKeyLength: expanded.length,
     digest: hex(DIGEST),
     signature: sign(DIGEST),
+    allowTokenDigest: hex(ALLOW_TOKEN_DIGEST),
+    allowTokenSignature: sign(ALLOW_TOKEN_DIGEST),
     setAgentDigest: hex(SET_AGENT_DIGEST),
     setAgentSignature: sign(SET_AGENT_DIGEST),
     approveDigest: hex(APPROVE_DIGEST),
