@@ -1,0 +1,91 @@
+{
+  "network": "hedera-testnet",
+  "chainId": 296,
+  "txs": [
+    {
+      "label": "deploy F1600 helper",
+      "hash": "0x711975780e641184f84e8929496dc655177c9a59f124a94ec2c7534dbd676f29",
+      "gasUsed": "4716322",
+      "gasLimit": "5741568",
+      "status": "success",
+      "at": "2026-12-05T04:59:54.174Z"
+    },
+    {
+      "label": "deploy ML-DSA-65 verifier",
+      "hash": "0x30f7d1e6fe2e0b772cbd2e2183cd5c5f873c4990cc17f3f8a2c53f299f8ca8b3",
+      "gasUsed": "5094537",
+      "gasLimit": "6201886",
+      "status": "success",
+      "at": "2026-12-05T04:59:59.604Z"
+    },
+    {
+      "label": "deploy MlDsaVerifierAdapter",
+      "hash": "0x5746a65717a348ce5343feb66894c33d142e24b8395c6fa9db1f9c7d4868e31f",
+      "gasUsed": "270676",
+      "gasLimit": "330845",
+      "status": "success",
+      "at": "2026-12-05T05:00:26.603Z"
+    },
+    {
+      "label": "deploy MlDsaKeyStore",
+      "hash": "0x7fc3c03a01e6eeec92afbee3652467007559fe8f770d9a9ba552be44d28f1219",
+      "gasUsed": "510245",
+      "gasLimit": "622422",
+      "status": "success",
+      "at": "2026-12-05T05:00:36.567Z"
+    },
+    {
+      "label": "append chunk 1/4 (12000 B)",
+      "hash": "0x9e91900203aa300c87201eefd1ec2b787f5e74ac1d29b2e7b27bab0f084c78c1",
+      "gasUsed": "2681276",
+      "gasLimit": "3264747",
+      "status": "success",
+      "at": "2026-12-05T05:00:46.625Z"
+    },
+    {
+      "label": "append chunk 2/4 (12000 B)",
+      "hash": "0xec5a357fbfc4bc96f9c788aac3ed47dafe60e15a5402cb9fd06659264bd117e7",
+      "gasUsed": "2647184",
+      "gasLimit": "3223254",
+      "status": "success",
+      "at": "2026-12-05T05:00:55.251Z"
+    },
+    {
+      "label": "append chunk 3/4 (12000 B)",
+      "hash": "0x448607e431e5e3101a7f4c0ef8823637cca8a19a6d98a70de2dedbac1d9e9045",
+      "gasUsed": "2647028",
+      "gasLimit": "3223064",
+      "status": "success",
+      "at": "2026-12-05T05:01:03.376Z"
+    },
+    {
+      "label": "append chunk 4/4 (2112 B)",
+      "hash": "0x88b212992726b552e5f301b98b3ed5d9ea8a5be7c13268f79731705818531a64",
+      "gasUsed": "539434",
+      "gasLimit": "657947",
+      "status": "success",
+      "at": "2026-12-05T05:01:11.691Z"
+    },
+    {
+      "label": "seal MlDsaKeyStore",
+      "hash": "0xe204cf6f939e431ead96b824f0bbea0b3ae9b678937bbd320e206ff2a9886719",
+      "gasUsed": "72060",
+      "gasLimit": "88063",
+      "status": "success",
+      "at": "2026-12-05T05:01:19.562Z"
+    }
+  ],
+  "pq": {
+    "alg": "ML-DSA-65",
+    "helper": "0x47ee3b03faf3329ac9f4b724f5d2b67b942744fc",
+    "verifier": "0x2fe1f9b6385e0863cbd8ef33043ae2a72098407a",
+    "adapter": "0x29cb03e93c53a81e26fe43ecd367a7b5f64b18c7"
+  },
+  "keystore": {
+    "alg": "ML-DSA-65",
+    "address": "0x99ccef6f295f663a0ea0e80810febc150ab5ef85",
+    "keyHash": "0x86f9c3c45a5f66d0f371b40515ceade80046d69c35214d3fffaac6263563b86f",
+    "length": 38112,
+    "sealed": true
+  }
+}
