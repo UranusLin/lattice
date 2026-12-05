@@ -1,0 +1,3 @@
+[submodule "contracts/lib/ETHDILITHIUM"]
+	path = contracts/lib/ETHDILITHIUM
+	url = https://github.com/ZKNoxHQ/ETHDILITHIUM

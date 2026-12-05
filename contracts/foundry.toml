@@ -6,6 +6,22 @@ solc_version = "0.8.28"
 evm_version = "cancun"
 optimizer = true
 optimizer_runs = 200
+remappings = [
+  "forge-std/=lib/forge-std/src/",
+  "ethdilithium/=lib/ETHDILITHIUM/src/",
+  "InterfaceVerifier/=lib/ETHDILITHIUM/lib/InterfaceVerifier/src/",
+]
+fs_permissions = [
+  { access = "read", path = "./test/fixtures" },
+  { access = "read", path = "./out" },
+  { access = "read", path = "./lib/ETHDILITHIUM/test/f1600_170.hex" },
+]
+# The vendored ML-DSA verifiers are built with upstream's settings (via-IR, 1e6 runs): their sizes
+# and gas were measured that way and they need the IR pipeline. Everything else keeps the default profile.
+additional_compiler_profiles = [{ name = "pq", via_ir = true, optimizer_runs = 1000000 }]
+compilation_restrictions = [
+  { paths = "lib/ETHDILITHIUM/src/**", via_ir = true, min_optimizer_runs = 1000000 },
+]
 
 [fuzz]
 runs = 512
