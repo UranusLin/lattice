@@ -83,3 +83,64 @@ The tests use mocks under `test/mocks/`:
 ## Third-party code
 
 - `lib/forge-std`: forge-std v1.17.0, commit 15b2df92a05d4d2f76a06653872fefb287e0e01c, MIT/Apache-2.0.
+- `lib/ETHDILITHIUM`: git submodule, https://github.com/ZKNoxHQ/ETHDILITHIUM, branch `mldsa87`, commit
+  d46aa70004de4ef9cd39c37a14154189d258495a, MIT. **Unaudited and experimental** (upstream: "DO NOT USE IN
+  PRODUCTION"). Its nested submodule `lib/InterfaceVerifier` (5ec0596c7fad2fcdde8bdb2dd50565858c84007c) is the only
+  one the build needs: `git submodule update --init contracts/lib/ETHDILITHIUM` then
+  `git -C contracts/lib/ETHDILITHIUM submodule update --init lib/InterfaceVerifier`.
+
+## Post-quantum verification
+
+The vault checks the owner's ML-DSA (FIPS 204) signature through `IPqVerifier`. The production implementation is
+`src/pq/MlDsaVerifierAdapter.sol`, over a ZKNOX verifier from `lib/ETHDILITHIUM`:
+
+- `ZKNOX_dilithium65` for ML-DSA-65 (default) or `ZKNOX_dilithium` for ML-DSA-44 (fallback). The level is fixed by
+  the verifier address the adapter is constructed with; the adapter code is the same.
+- The verifiers need the Keccak-f[1600] helper contract (raw runtime `lib/ETHDILITHIUM/test/f1600_170.hex`, 21,622
+  bytes, code hash `0x4afb4435…817b`, checked by the verifier at construction and on every call). They call no
+  precompile. They are built with upstream's settings through a second compiler profile (`via_ir`, 1,000,000 runs, see
+  `foundry.toml`); everything else keeps the default profile. Both build with solc 0.8.28 and `evm_version = cancun`.
+- Verified mode: pure ML-DSA, empty context (`M' = 0x00 || 0x00 || digest`), the default of
+  `@noble/post-quantum` `sign(msg, secretKey)`. The signature is passed raw (2,420 / 3,309 bytes). A wrong-length or
+  malformed signature gives `false`; any revert inside the verifier is caught and gives `false`. The adapter reverts
+  only if `keyRef` is not a sealed key store.
+
+### Key layout
+
+The verifier does not take the raw 1,312 / 1,952-byte public key but an expanded form (21,216 bytes for ML-DSA-44,
+38,112 for ML-DSA-65): the K×L polynomials of `A_hat = ExpandA(rho)` (row-major), then the K polynomials
+`NTT(t1 · 2^13)`, each as a length word (32) and 32 big-endian words with coefficient `8m+f` in bits `[32f, 32f+32)`
+of word `m`, then a length word (64) and `tr = SHAKE256(pk, 64)`. `web/src/lib/mldsa-expand.ts` builds it
+(`expandPublicKey`, `expandedKeyHash`, `chunk`).
+
+`src/pq/MlDsaKeyStore.sol` holds one expanded key: `new MlDsaKeyStore(keccak256(expanded), expanded.length)`, then
+`append(chunk)` (≤ 12,000 bytes recommended, each chunk becomes the code of a data contract), then `seal()`, which
+checks length and hash and locks the store. `read()` reverts until sealed. The vault's `ownerPqKey` is the store
+address. (`isSealed()` instead of `sealed()`: `sealed` is a reserved word in Solidity.)
+
+### Measured gas (forge, cancun)
+
+| | ML-DSA-44 | ML-DSA-65 |
+| --- | --- | --- |
+| `MlDsaVerifierAdapter.verify` (call frame) | 1,047,549 | 1,305,479 |
+| `Vault.approve` with the real verifier (call frame, mock swap included) | 1,460,450 | 1,726,218 |
+| verifier deploy (tx) | 4,912,152 | 5,094,525 |
+| Keccak helper deploy (tx, shared) | ~4.72M | ~4.72M |
+| adapter deploy | 270,676 | 270,676 |
+| key store deploy + appends (12,000 B chunks) + seal | 0.51M + 2.65M + 2.07M + 0.05M | 0.51M + 3 × 2.65M + 0.57M + 0.07M |
+
+Runtime sizes: `ZKNOX_dilithium` 22,787 B, `ZKNOX_dilithium65` 23,642 B (limit 24,576).
+
+### Fixtures
+
+`test/fixtures/mldsa{44,65}[-other].json` are generated with `@noble/post-quantum` 0.7.1, deterministically (fixed
+key seeds, `extraEntropy: false`):
+
+```bash
+cd script/gen-fixtures && pnpm install && node gen.ts
+```
+
+They hold the raw and expanded key, its keccak256, a signature over a fixed digest (`test/MlDsaAdapter.t.sol`) and
+signatures over the `setAgent` and `approve(1)` digests of the vault that `test/VaultPq.t.sol` deploys at a fixed
+address on chain id 31337. `gen.ts` mirrors that test's constants and the vault digest encoding; the test asserts the
+digests match, so any drift fails loudly and is fixed by regenerating.
