@@ -252,6 +252,8 @@ export async function send(
     at: new Date().toISOString(),
   };
   onRecord?.(record);
+  // Give the mirror node time to index the transaction before the caller reads state.
+  await new Promise((r) => setTimeout(r, 4000));
   if (receipt.status !== "success" && !o.expectRevert) throw new Error(`${o.label} reverted: ${hashscanTx(hash)}`);
   return { hash, receipt, gasLimit, record };
 }
@@ -263,7 +265,12 @@ export async function codeSize(pub: PublicClient, addr: Address): Promise<number
 }
 
 export async function assertCodeSize(pub: PublicClient, addr: Address, expected: number, what: string) {
-  const size = await codeSize(pub, addr);
+  // The relay serves eth_getCode from the mirror node, which lags a few seconds behind consensus.
+  let size = await codeSize(pub, addr);
+  for (let i = 0; i < 10 && size !== expected; i++) {
+    await new Promise((r) => setTimeout(r, 2000));
+    size = await codeSize(pub, addr);
+  }
   if (size !== expected) throw new Error(`${what} at ${addr}: runtime ${size} B on chain, expected ${expected} B`);
   console.log(`     ${what}: runtime ${size} B matches the artifact (${hashscanContract(addr)})`);
 }
