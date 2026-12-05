@@ -1,0 +1,10 @@
+{
+  "standard": "ENSIP-28",
+  "name": "treasurer.latticefleet.eth",
+  "node": "0x74d0f830351ae7752f0e0d032dd613ffeb79de6afe2fda40bf9454d629aa47b1",
+  "nameChainId": 11155111,
+  "accountChainId": 296,
+  "account": "0x6ad1b951Bd2Eb04c6515ccDDBba08542806751Ac",
+  "expiresAt": "1827983512",
+  "signature": "0x01b514ce57bad0ae84c6347af6b789ac24734e19d2a78d5c988fcb1ce969c7ca17728daac21f8bc263a867aa3fa221740881c3397146e2fd189073c33d72139c1b"
+}
