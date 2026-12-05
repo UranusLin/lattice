@@ -1,0 +1,8 @@
+.next
+node_modules
+coverage
+pnpm-lock.yaml
+next-env.d.ts
+src/lib/chain/vault-abi.ts
+deployments
+public/agent.json
