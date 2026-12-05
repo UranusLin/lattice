@@ -1,0 +1,14 @@
+node_modules/
+.env
+.env.*
+!.env.example
+out/
+cache/
+broadcast/
+.next/
+dist/
+coverage/
+.vercel/
+.superpowers/
+.DS_Store
+*.log
