@@ -9,6 +9,7 @@ import { timingSafeEqual } from "node:crypto";
 import { ConfigError, buildTickDeps, topicId } from "../../../agent/runtime";
 import { consensusSeconds, readEnvelopes } from "../../../agent/hcs-read";
 import { runTick } from "../../../agent/tick";
+import { safeError } from "../../../agent/errors";
 import { toJsonSafe } from "../../../agent/serialize";
 
 export const maxDuration = 120;
@@ -90,10 +91,7 @@ async function handle(scheduled: boolean): Promise<Response> {
   } catch (e) {
     if (e instanceof ConfigError)
       return Response.json({ status: "error", message: e.message }, { status: 503 });
-    console.error("tick failed", e instanceof Error ? e.message : e);
-    return Response.json(
-      { status: "error", message: e instanceof Error ? e.message.slice(0, 300) : "tick failed" },
-      { status: 500 },
-    );
+    console.error("tick failed:", safeError(e));
+    return Response.json({ status: "error", message: safeError(e) }, { status: 500 });
   }
 }

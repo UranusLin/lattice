@@ -186,13 +186,28 @@ export type PendingProposal = {
   expiresAt: number;
 };
 
+/** Per-token agent caps, in the token's own units (vault `tokenConfig(token)` + `tokenUsedToday`). */
+export type TokenConfig = {
+  token: Address;
+  allowed: boolean;
+  /** SaucerSwap pool fee pinned by the vault; every trade must use it. */
+  fee: number;
+  maxInPerTrade: bigint;
+  dailyInLimit: bigint;
+  usedToday: bigint;
+};
+
 export type VaultState = {
   address: Address;
+  owner: Address;
+  ownerPqKey: Address;
+  pqNonce: bigint;
   /** tinybars */
   hbar: bigint;
   /** USDC base units (6 decimals) */
   usdc: bigint;
   usdcToken: Address;
+  usdcConfig: TokenConfig;
   policy: Policy;
   usedToday: bigint;
   lastRebalanceAt: number;
@@ -222,6 +237,11 @@ export async function readVault(
     agentExpiry,
     paused,
     proposalCount,
+    owner,
+    ownerPqKey,
+    pqNonce,
+    tokenConfig,
+    tokenUsedToday,
   ] = await Promise.all([
     client.getBalance({ address: vault }),
     client.readContract({
@@ -237,7 +257,13 @@ export async function readVault(
     client.readContract({ ...v, functionName: "agentExpiry" }),
     client.readContract({ ...v, functionName: "paused" }),
     client.readContract({ ...v, functionName: "proposalCount" }),
+    client.readContract({ ...v, functionName: "owner" }),
+    client.readContract({ ...v, functionName: "ownerPqKey" }),
+    client.readContract({ ...v, functionName: "pqNonce" }),
+    client.readContract({ ...v, functionName: "tokenConfig", args: [usdcToken] }),
+    client.readContract({ ...v, functionName: "tokenUsedToday", args: [usdcToken] }),
   ]);
+  const [allowed, fee, maxInPerTrade, dailyInLimit] = tokenConfig;
   const ids: bigint[] = [];
   for (let id = proposalCount; id >= 1n && proposalCount - id < MAX_PROPOSALS_SCANNED; id--)
     ids.push(id);
@@ -258,9 +284,20 @@ export async function readVault(
   });
   return {
     address: vault,
+    owner,
+    ownerPqKey,
+    pqNonce,
     hbar: weiToTinybars(weibars),
     usdc,
     usdcToken,
+    usdcConfig: {
+      token: usdcToken,
+      allowed,
+      fee: Number(fee),
+      maxInPerTrade,
+      dailyInLimit,
+      usedToday: tokenUsedToday,
+    },
     policy: {
       maxPerTrade: policy.maxPerTrade,
       dailyLimit: policy.dailyLimit,

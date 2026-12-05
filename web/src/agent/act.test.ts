@@ -62,6 +62,18 @@ describe("revertName", () => {
     ).toBe("AgentExpired");
   });
 
+  it("decodes the per-token errors added with TokenConfig", async () => {
+    const t = "0x0000000000000000000000000000000000001549";
+    const cases = [
+      encodeErrorResult({ abi: vaultAbi, errorName: "WrongFee", args: [3000, 1500] }),
+      encodeErrorResult({ abi: vaultAbi, errorName: "OverTokenTradeLimit", args: [t, 2n, 1n] }),
+      encodeErrorResult({ abi: vaultAbi, errorName: "OverTokenDailyLimit", args: [t, 2n, 1n] }),
+    ];
+    const names = [];
+    for (const data of cases) names.push(revertName(await simulateError(data)));
+    expect(names).toEqual(["WrongFee", "OverTokenTradeLimit", "OverTokenDailyLimit"]);
+  });
+
   it("returns Hedera status reverts (ASCII revert data) as the status name", async () => {
     expect(revertName(await simulateError(stringToHex("INVALID_ACCOUNT_ID")))).toBe(
       "INVALID_ACCOUNT_ID",

@@ -12,9 +12,11 @@ import { zeroAddress, type Address, type Hex } from "viem";
 import { recordHash, ZERO_HASH, type AgentRecord, type Envelope, type Json } from "../lib/records";
 import type { ActResult } from "./act";
 import { validateDecision, type Asset, type DecisionInput, type DecisionModel } from "./decide";
+import { HEDERA_TESTNET_CHAIN_ID } from "../lib/chain/hedera";
 import { ONE_HBAR, type MarketSummary, type Trade, type VaultState } from "./feeds";
 import type { EnvelopeEntry } from "./hcs-read";
 import { bandFor, suggest } from "./mandate";
+import { safeError } from "./errors";
 import { routeDecision, type RouteResult } from "./route";
 
 export const IN_FLIGHT_SEC = 5 * 60;
@@ -54,7 +56,7 @@ export type TickDeps = {
 export type TickMemory = { last?: { seq: number; hash: Hex; ts: number } };
 const processMemory: TickMemory = {};
 
-export type OutcomeStatus = "executed" | "proposed" | "held" | "invalid" | "failed";
+export type OutcomeStatus = "executed" | "proposed" | "held" | "deferred" | "invalid" | "failed";
 
 export type TickResult =
   | { status: "busy" | "in_flight"; message: string }
@@ -92,9 +94,8 @@ export async function runTick(deps: TickDeps): Promise<TickResult> {
   }
 }
 
-function errMsg(e: unknown): string {
-  return (e instanceof Error ? e.message : String(e)).slice(0, 300);
-}
+/** Error text for records and responses: no URLs or request bodies (see errors.ts). */
+const errMsg = safeError;
 
 /** Chain head from the topic tail, preferring the in-memory record when it is newer. */
 export function chainHead(
@@ -165,8 +166,11 @@ export function buildInput(
   const total = vault.hbar + usdcInHbar;
   const remaining =
     vault.policy.dailyLimit > vault.usedToday ? vault.policy.dailyLimit - vault.usedToday : 0n;
+  const tc = vault.usdcConfig;
+  const usdcRemaining = tc.dailyInLimit > tc.usedToday ? tc.dailyInLimit - tc.usedToday : 0n;
   return {
     now: nowSec,
+    vault: `eip155:${HEDERA_TESTNET_CHAIN_ID}:${vault.address}`,
     market: {
       pair: "HBAR/USD",
       source: `chainlink:${market.feed}`,
@@ -208,6 +212,12 @@ export function buildInput(
         vault.lastRebalanceAt === 0 ? 0 : vault.lastRebalanceAt + vault.policy.cooldown,
       paused: vault.paused,
       agentExpiry: String(vault.agentExpiry),
+      usdcAllowed: tc.allowed,
+      usdcMaxInPerTrade: tc.maxInPerTrade.toString(),
+      usdcDailyInLimit: tc.dailyInLimit.toString(),
+      usdcUsedToday: tc.usedToday.toString(),
+      usdcRemainingToday: usdcRemaining.toString(),
+      poolFee: tc.fee,
     },
     recent,
   };
@@ -222,15 +232,26 @@ function rawForRecord(raw: unknown): string {
   }
 }
 
-function tradeJson(t: Trade): Json {
+/**
+ * The trade exactly as sent on-chain, every field a string, so a verifier can compare it with the
+ * vault's `Executed` / `Proposed` event (addresses compare case-insensitively).
+ */
+export function tradeJson(t: Trade): { [k in keyof Trade]: string } {
   return {
     tokenIn: t.tokenIn,
     tokenOut: t.tokenOut,
-    fee: t.fee,
+    fee: String(t.fee),
     amountIn: t.amountIn.toString(),
     minOut: t.minOut.toString(),
-    deadline: Number(t.deadline),
+    deadline: t.deadline.toString(),
   };
+}
+
+/** Invariant: an outcome that claims an on-chain action names its transaction. */
+export function assertOutcome(r: AgentRecord): void {
+  if ((r.status === "executed" || r.status === "proposed") && !r.tx) {
+    throw new Error(`outcome ${r.status} without tx`);
+  }
 }
 
 async function recordReadFailure(
@@ -284,13 +305,15 @@ async function tick(deps: TickDeps): Promise<TickResult> {
 
   // 1. Read. Nothing has been decided if this fails; the failure is still logged as an outcome
   //    record (no `ref`), per spec §6.
-  let market: MarketSummary, vault: VaultState, usdcPerHbar: bigint;
+  let market: MarketSummary, vault: VaultState, usdcPerHbar: bigint, fee: number;
   try {
     [market, vault] = await Promise.all([deps.feeds.readMarket(), deps.feeds.readVault()]);
+    // The vault pins the pool fee per token; deps.fee only covers a token that is not configured.
+    fee = vault.usdcConfig.allowed ? vault.usdcConfig.fee : deps.fee;
     usdcPerHbar = await deps.feeds.quote({
       tokenIn: zeroAddress,
       tokenOut: deps.usdc,
-      fee: deps.fee,
+      fee,
       amountIn: ONE_HBAR,
     });
   } catch (e) {
@@ -329,30 +352,16 @@ async function tick(deps: TickDeps): Promise<TickResult> {
       quoteOut = await deps.feeds.quote({
         tokenIn: d.sell === "HBAR" ? zeroAddress : deps.usdc,
         tokenOut: d.buy === "HBAR" ? zeroAddress : deps.usdc,
-        fee: deps.fee,
+        fee,
         amountIn: BigInt(d.amountIn),
       });
-      route = routeDecision({
-        decision: d,
-        quoteOut,
-        vault,
-        usdc: deps.usdc,
-        fee: deps.fee,
-        nowSec: now,
-      });
+      route = routeDecision({ decision: d, quoteOut, vault, nowSec: now });
       if (route.mode === "hold" && route.invalid) invalidReason = route.reason;
     } catch (e) {
       invalidReason = `quote failed: ${errMsg(e)}`;
     }
   } else if (v.ok) {
-    route = routeDecision({
-      decision: v.decision,
-      quoteOut: 0n,
-      vault,
-      usdc: deps.usdc,
-      fee: deps.fee,
-      nowSec: now,
-    });
+    route = routeDecision({ decision: v.decision, quoteOut: 0n, vault, nowSec: now });
   }
 
   // 4. Decision record (before acting).
@@ -414,7 +423,7 @@ async function tick(deps: TickDeps): Promise<TickResult> {
     status = "invalid";
     reason = invalidReason ?? "invalid";
   } else if (route.mode === "hold") {
-    status = "held";
+    status = route.deferred ? "deferred" : "held";
     reason = route.reason;
   } else {
     let res: ActResult;
@@ -427,7 +436,10 @@ async function tick(deps: TickDeps): Promise<TickResult> {
       res = { status: "failed", error: errMsg(e) };
     }
     tx = res.hash;
-    if (res.status === "success") {
+    if (res.status === "success" && !res.hash) {
+      status = "failed";
+      reason = "the vault call reported success without a transaction hash";
+    } else if (res.status === "success") {
       status = route.mode === "rebalance" ? "executed" : "proposed";
       proposalId = res.proposalId;
       if (route.mode === "propose") reason = route.reason;
@@ -449,6 +461,7 @@ async function tick(deps: TickDeps): Promise<TickResult> {
     ...(tx ? { tx: tx.toLowerCase() as Hex } : {}),
     ...(reason ? { reason: reason.slice(0, 300) } : {}),
   };
+  assertOutcome(outcomeRecord);
   const oHash = recordHash(outcomeRecord);
   let oSeq: number | undefined;
   let submitError: string | undefined;

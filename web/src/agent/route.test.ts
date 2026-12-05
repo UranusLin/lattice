@@ -19,12 +19,21 @@ const policy = {
   maxSlippageBps: 100,
   cooldown: 600,
 };
+const usdcConfig = {
+  token: USDC,
+  allowed: true,
+  fee: 3000,
+  maxInPerTrade: 150_000_000n, // 150 USDC
+  dailyInLimit: 400_000_000n, // 400 USDC
+  usedToday: 0n,
+};
 const vault = {
   policy,
   usedToday: 0n,
   lastRebalanceAt: 0,
   paused: false,
   agentExpiry: NOW + 86_400,
+  usdcConfig,
 };
 
 function input(d: Partial<Decision>, over: Partial<RouteInput> = {}): RouteInput {
@@ -40,8 +49,6 @@ function input(d: Partial<Decision>, over: Partial<RouteInput> = {}): RouteInput
     },
     quoteOut: 100_000_000n, // 100 USDC
     vault,
-    usdc: USDC,
-    fee: 3000,
     nowSec: NOW,
     ...over,
   };
@@ -107,11 +114,12 @@ describe("routeDecision", () => {
     expect(r).toMatchObject({ mode: "propose", reason: "above remaining daily allowance" });
   });
 
-  it("cooldown: proposes until lastRebalanceAt + cooldown, rebalances at exactly that second", () => {
+  it("cooldown: a within-limit trade is deferred (never proposed), rebalances at exactly readyAt", () => {
     const v = { ...vault, lastRebalanceAt: NOW - 599 };
-    expect(routeDecision(input({}, { vault: v }))).toMatchObject({
-      mode: "propose",
+    expect(routeDecision(input({}, { vault: v }))).toEqual({
+      mode: "hold",
       reason: `cooldown until ${NOW + 1}`,
+      deferred: true,
     });
     expect(routeDecision(input({}, { vault: { ...vault, lastRebalanceAt: NOW - 600 } })).mode).toBe(
       "rebalance",
@@ -121,6 +129,63 @@ describe("routeDecision", () => {
       routeDecision(input({}, { vault: { ...vault, policy: { ...policy, cooldown: 2 ** 31 } } }))
         .mode,
     ).toBe("rebalance");
+  });
+
+  it("cooldown does not hide an over-limit trade: it is still proposed", () => {
+    const v = { ...vault, lastRebalanceAt: NOW - 1 };
+    expect(
+      routeDecision(input({ amountIn: (101n * HBAR).toString() }, { vault: v })),
+    ).toMatchObject({ mode: "propose", reason: "above maxPerTrade" });
+  });
+
+  it("uses the fee the vault pins for the token, not a default", () => {
+    const r = routeDecision(
+      input({}, { vault: { ...vault, usdcConfig: { ...usdcConfig, fee: 1500 } } }),
+    );
+    expect(r.trade?.fee).toBe(1500);
+  });
+
+  it("token per-trade cap: exactly maxInPerTrade USDC rebalances, one unit above proposes", () => {
+    const d = { sell: "USDC" as const, buy: "HBAR" as const };
+    expect(
+      routeDecision(input({ ...d, amountIn: "150000000" }, { quoteOut: 50n * HBAR })).mode,
+    ).toBe("rebalance");
+    expect(
+      routeDecision(input({ ...d, amountIn: "150000001" }, { quoteOut: 50n * HBAR })),
+    ).toMatchObject({ mode: "propose", reason: "above USDC maxInPerTrade" });
+  });
+
+  it("token daily cap: filling the remaining USDC cap exactly rebalances, beyond proposes", () => {
+    const d = { sell: "USDC" as const, buy: "HBAR" as const };
+    const v = { ...vault, usdcConfig: { ...usdcConfig, usedToday: 300_000_000n } };
+    expect(
+      routeDecision(input({ ...d, amountIn: "100000000" }, { quoteOut: 50n * HBAR, vault: v }))
+        .mode,
+    ).toBe("rebalance");
+    expect(
+      routeDecision(input({ ...d, amountIn: "100000001" }, { quoteOut: 50n * HBAR, vault: v })),
+    ).toMatchObject({ mode: "propose", reason: "above remaining USDC daily cap" });
+  });
+
+  it("both caps apply to a token sale: HBAR-value limit binds even when the token caps fit", () => {
+    const d = { sell: "USDC" as const, buy: "HBAR" as const, amountIn: "10000000" };
+    expect(routeDecision(input(d, { quoteOut: 100n * HBAR + 1n }))).toMatchObject({
+      mode: "propose",
+      reason: "above maxPerTrade",
+    });
+  });
+
+  it("token caps do not apply when selling HBAR", () => {
+    const v = { ...vault, usdcConfig: { ...usdcConfig, maxInPerTrade: 0n, dailyInLimit: 0n } };
+    expect(routeDecision(input({}, { vault: v })).mode).toBe("rebalance");
+  });
+
+  it("a token the vault does not allow is held", () => {
+    const v = { ...vault, usdcConfig: { ...usdcConfig, allowed: false } };
+    expect(routeDecision(input({}, { vault: v }))).toEqual({
+      mode: "hold",
+      reason: "USDC is not allowed in the vault",
+    });
   });
 
   it("hold decisions, paused vault and expired agent hold", () => {

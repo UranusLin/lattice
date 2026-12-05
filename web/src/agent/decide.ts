@@ -15,6 +15,8 @@ export type Asset = (typeof ASSETS)[number];
  * is written into the decision record's `inputs`. */
 export type DecisionInput = {
   now: number;
+  /** CAIP-10 account of the vault this decision is for: "eip155:296:0x…". */
+  vault: string;
   market: {
     pair: "HBAR/USD";
     source: string;
@@ -61,6 +63,14 @@ export type DecisionInput = {
     paused: boolean;
     /** uint64 as a string ("no expiry" can be 2^64-1, not a safe integer) */
     agentExpiry: string;
+    /** Sell-side caps on USDC, in USDC base units (6 decimals), enforced by the vault. */
+    usdcAllowed: boolean;
+    usdcMaxInPerTrade: string;
+    usdcDailyInLimit: string;
+    usdcUsedToday: string;
+    usdcRemainingToday: string;
+    /** SaucerSwap pool fee the vault pins for USDC trades. */
+    poolFee: number;
   };
   recent: Array<{ ts: number; action: string; summary: string; status?: string }>;
 };

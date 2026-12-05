@@ -17,6 +17,7 @@ import {
 import { privateKeyToAccount } from "viem/accounts";
 import { vaultAbi } from "../lib/chain/abis";
 import { hederaTestnet } from "../lib/chain/hedera";
+import { safeError } from "./errors";
 import type { Trade } from "./feeds";
 
 export type ActResult = {
@@ -69,9 +70,9 @@ export function revertName(err: unknown): string {
     } | null;
     const fromData = decodeVaultError(withData?.data);
     if (fromData) return fromData;
-    return err.shortMessage.slice(0, 200);
+    return safeError(err);
   }
-  return (err instanceof Error ? err.message : String(err)).slice(0, 200);
+  return safeError(err);
 }
 
 function gasLimit(name: string, fallback: bigint): bigint {

@@ -13,7 +13,14 @@ import {
 import type { ActResult } from "./act";
 import type { MarketSummary, Trade, VaultState } from "./feeds";
 import type { EnvelopeEntry } from "./hcs-read";
-import { _resetTickLock, runTick, type TickDeps, type TickMemory } from "./tick";
+import {
+  _resetTickLock,
+  assertOutcome,
+  runTick,
+  tradeJson,
+  type TickDeps,
+  type TickMemory,
+} from "./tick";
 
 const USDC = "0x0000000000000000000000000000000000001549" as const;
 const ONE = 100_000_000n;
@@ -37,9 +44,21 @@ const market: MarketSummary = {
 
 const vault: VaultState = {
   address: "0x00000000000000000000000000000000000000aa",
+  owner: "0x00000000000000000000000000000000000000cc",
+  ownerPqKey: "0x00000000000000000000000000000000000000dd",
+  pqNonce: 3n,
   hbar: 900n * ONE,
   usdc: 200_000_000n,
   usdcToken: USDC,
+  // fee 1500 differs from deps.fee (3000) so tests prove the vault's pinned fee is used
+  usdcConfig: {
+    token: USDC,
+    allowed: true,
+    fee: 1500,
+    maxInPerTrade: 150_000_000n,
+    dailyInLimit: 400_000_000n,
+    usedToday: 0n,
+  },
   policy: { maxPerTrade: 100n * ONE, dailyLimit: 300n * ONE, maxSlippageBps: 100, cooldown: 600 },
   usedToday: 0n,
   lastRebalanceAt: 0,
@@ -52,7 +71,12 @@ const vault: VaultState = {
 
 type World = {
   topic: Envelope[];
-  calls: { rebalance: Array<[Trade, Hex]>; propose: Array<[Trade, Hex]>; decide: unknown[] };
+  calls: {
+    rebalance: Array<[Trade, Hex]>;
+    propose: Array<[Trade, Hex]>;
+    decide: unknown[];
+    quoteFees?: number[];
+  };
   failSubmit?: (n: number) => boolean;
   actResult?: ActResult;
 };
@@ -69,8 +93,10 @@ function makeDeps(world: World, decision: unknown, over: Partial<TickDeps> = {})
       readMarket: async () => market,
       readVault: async () => vault,
       // 2 USDC per HBAR at the pool, 0.5 HBAR per USDC
-      quote: async ({ tokenIn, amountIn }) =>
-        tokenIn === zeroAddress ? amountIn / 50n : amountIn * 50n,
+      quote: async ({ tokenIn, amountIn, fee }) => {
+        (world.calls.quoteFees ??= []).push(fee);
+        return tokenIn === zeroAddress ? amountIn / 50n : amountIn * 50n;
+      },
     },
     model: {
       decide: async (input) => {
@@ -319,5 +345,85 @@ describe("runTick", () => {
     await runTick(lagging);
     expect(w.topic.map((e) => e.r.seq)).toEqual([0, 1, 2, 3]);
     expect(verifyChain(w.topic, keys.publicKey).every((c) => c.prevOk)).toBe(true);
+  });
+  it("records exactly the trade it sends, as strings, and ties the record to the vault", async () => {
+    for (const amount of [50n * ONE, 150n * ONE]) {
+      const w = newWorld();
+      await runTick(makeDeps(w, sellHbar(amount)));
+      const sent = [...w.calls.rebalance, ...w.calls.propose];
+      expect(sent).toHaveLength(1);
+      const recorded = (w.topic[0].r.decision as { trade: unknown }).trade;
+      expect(recorded).toEqual(tradeJson(sent[0][0]));
+      expect(Object.values(recorded as object).every((x) => typeof x === "string")).toBe(true);
+      expect(sent[0][0].fee).toBe(1500);
+      expect(w.calls.quoteFees?.every((f) => f === 1500)).toBe(true);
+      expect((w.topic[0].r.inputs as { vault: string }).vault).toBe(
+        "eip155:296:0x00000000000000000000000000000000000000aa",
+      );
+    }
+  });
+
+  it("every decision record carries inputs.vault, hold and invalid included", async () => {
+    const w = newWorld();
+    await runTick(makeDeps(w, sellHbar(901n * ONE)));
+    expect((w.topic[0].r.inputs as { vault: string }).vault).toMatch(/^eip155:296:0x/);
+  });
+
+  it("cooldown: a within-limit trade is deferred, nothing is sent or proposed", async () => {
+    const w = newWorld();
+    const deps = makeDeps(w, sellHbar(50n * ONE));
+    deps.feeds.readVault = async () => ({ ...vault, lastRebalanceAt: NOW - 100 });
+    await runTick(deps);
+    expect(w.calls.rebalance.length + w.calls.propose.length).toBe(0);
+    expect(w.topic[0].r.decision).toMatchObject({
+      mode: "hold",
+      routeReason: `cooldown until ${NOW + 500}`,
+    });
+    expect(w.topic[1].r).toMatchObject({
+      status: "deferred",
+      reason: `cooldown until ${NOW + 500}`,
+    });
+  });
+
+  it("USDC sale over the token per-trade cap is proposed and the model saw the cap", async () => {
+    const w = newWorld();
+    await runTick(
+      makeDeps(w, { ...sellHbar(0n), sell: "USDC", buy: "HBAR", amountIn: "150000001" }),
+    );
+    expect(w.calls.propose).toHaveLength(1);
+    expect(w.topic[1].r).toMatchObject({ status: "proposed", reason: "above USDC maxInPerTrade" });
+    expect(w.calls.decide[0]).toMatchObject({
+      policy: { usdcMaxInPerTrade: "150000000", usdcRemainingToday: "400000000", poolFee: 1500 },
+    });
+  });
+
+  it("executed/proposed outcomes always carry tx: success without a hash is recorded as failed", async () => {
+    const w = newWorld();
+    w.actResult = { status: "success" };
+    await runTick(makeDeps(w, sellHbar(50n * ONE)));
+    expect(w.topic[1].r).toMatchObject({ status: "failed" });
+    expect(w.topic[1].r.tx).toBeUndefined();
+    const base = {
+      v: 1 as const,
+      kind: "outcome" as const,
+      agent: "a",
+      seq: 1,
+      ts: 1,
+      prev: ZERO_HASH,
+    };
+    expect(() => assertOutcome({ ...base, status: "executed" })).toThrow(/without tx/);
+    expect(() => assertOutcome({ ...base, status: "proposed" })).toThrow(/without tx/);
+    expect(() => assertOutcome({ ...base, status: "executed", tx: TX })).not.toThrow();
+    expect(() => assertOutcome({ ...base, status: "held" })).not.toThrow();
+  });
+
+  it("errors in records never carry URLs", async () => {
+    const w = newWorld();
+    const deps = makeDeps(w, sellHbar(50n * ONE));
+    deps.feeds.readVault = async () => {
+      throw new Error("HTTP request failed.\n\nURL: https://rpc.example.com/?key=secret");
+    };
+    await runTick(deps);
+    expect(w.topic[0].r.reason).toBe("read failed: HTTP request failed.");
   });
 });

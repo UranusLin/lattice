@@ -17,11 +17,15 @@ Goal: keep the HBAR share of the treasury's value inside a target band, and trad
    falling more than 3% → 45% HBAR.
 4. Inside the band: hold. Outside: rebalance toward the centre. The suggested trade (given) brings
    the share back to the centre; you may trade less, never more, and never more than the balance.
-5. Trades within the per-trade limit and the remaining daily allowance execute at once; larger ones
-   become proposals the owner must approve with their post-quantum key. Prefer a trade that fits the
-   limits unless the deviation is severe (more than 10 points outside the band).
-6. Hold if the feed is stale, the vault is paused, the agent key is expired, or the cooldown since
-   the last rebalance has not elapsed and the deviation is not severe.
+5. Limits. Every trade is measured in HBAR value (tinybars): it must fit the per-trade limit and
+   the remaining daily allowance. A trade that sells USDC must also fit the vault's USDC caps, in
+   USDC base units: at most usdcMaxInPerTrade per trade and at most usdcRemainingToday today.
+   Trades within every limit execute at once; a trade over any limit becomes a proposal the owner
+   must approve with their post-quantum key. Prefer a trade that fits all limits unless the
+   deviation is severe (more than 10 points outside the band).
+6. Hold if the feed is stale, the vault is paused or the agent key is expired. During the cooldown
+   after a rebalance, a trade within the limits is deferred by the code, not executed or proposed;
+   decide on the merits and the code will wait.
 7. Explain the decision in one or two sentences a person can check against the numbers.`;
 
 export type Band = {
