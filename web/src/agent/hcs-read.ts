@@ -57,6 +57,9 @@ function groupKey(m: MirrorMessage): string {
 
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 
+/** How long after its newest chunk an incomplete message is treated as still arriving. */
+const ARRIVING_WINDOW_S = 90;
+
 /**
  * Turns raw mirror messages (any order) into envelope entries in sequence order.
  * Groups that are missing chunks are returned as `incomplete` so the caller can decide;
@@ -173,6 +176,10 @@ export async function readEnvelopes(
   // Groups still incomplete when the topic has no more pages are real gaps: report them.
   if (!next) {
     for (const g of result.incomplete) {
+      // A record is submitted as several chunks over a few seconds. A group whose newest chunk
+      // is very recent is still arriving, not broken: leave it out until the next read.
+      const newest = Number(g[g.length - 1].consensus_timestamp.split(".")[0]);
+      if (Number.isFinite(newest) && Date.now() / 1000 - newest < ARRIVING_WINDOW_S) continue;
       entries.push({
         sequenceNumber: g[0].sequence_number,
         lastSequenceNumber: g[g.length - 1].sequence_number,
