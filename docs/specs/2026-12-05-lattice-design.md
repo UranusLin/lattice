@@ -172,3 +172,17 @@ The agent's record key is ML-DSA-65 in all three cases (verified in the browser,
 1. Second agent with a different strategy and its own budget from the same vault, as a sibling subname (fleet).
 2. MCP endpoint that serves the agent's state and records, published in `agent-endpoint[mcp]`.
 3. x402-paid data source.
+
+## 11. Amendments after building (2026-12-05)
+
+What changed from the text above, and why.
+
+- Spike result (section 9): outcome 1. Standard ML-DSA-65 signatures from `@noble/post-quantum` verify on Hedera testnet at about 1.4M gas, so the owner key is ML-DSA-65, not a fallback.
+- Token caps: an independent review found that a token sale was limited only by the HBAR it returned, so a stolen agent key could sell the whole token balance at a bad price. Each allowed token now has a per-trade and a daily cap in token units and a pool fee fixed by the owner. Allowing a token needs the ML-DSA signature. The vault was redeployed and the funds moved.
+- Slippage: section 5.1 says slippage still applies on `approve`. On-chain, only `minOut > 0` and delivery of at least `minOut` are enforced, for every trade; `maxSlippageBps` is advisory and used by the agent when it sets `minOut`. Reason: the testnet pool price is unrelated to the oracle price.
+- PQ digest: the implemented encoding is `keccak256(abi.encode(TAG, chainid, vault, pqNonce, payloadHash))` with `TAG = keccak256("LATTICE_<ACTION>")` and the action's arguments hashed into `payloadHash`. `Vault.sol` is the reference.
+- Cooldown: a trade within the limits but inside the cooldown is deferred, not proposed.
+- Records carry the vault (`inputs.vault`, CAIP-10) and the exact trade sent, so a verifier can compare them with the vault's event.
+- ENS: one more project-defined text record, `agent-vault`. The site is configured with the ENS name only and resolves key, log and vault from it. The ENSIP-25 check is done in both directions.
+- Hosting: the site (no keys) runs on Vercel; the agent (keys) runs on a separate host and the site forwards `/api/tick` to it.
+- Not built: the stretch items in section 10.
