@@ -1,0 +1,20 @@
+# Whole-branch review
+
+Sent 2026-12-05T05:43:18.240Z to a Claude coding agent (model: Opus).
+
+---
+
+Independent code review of a hackathon project, read-only (do not edit files, do not commit, do not send transactions, never read `.env`, `.env.local` or `.secrets/*`).
+
+Repo: `~/Work/project/web3/lattice` (public at github.com/UranusLin/lattice). Spec: `docs/specs/2026-12-05-lattice-design.md`. Plan with "Review focus": `docs/plans/2026-12-05-lattice-plan.md`. It is live on Hedera testnet and Sepolia (addresses in `web/deployments/hedera-testnet.json`), site https://lattice-two-peach.vercel.app. Submission deadline is in ~30 hours, so I need findings ranked by what is worth fixing before judges and other hackers look at it: real bugs and security holes first, embarrassing claims-vs-reality gaps second; skip style nits.
+
+Review, in this order of priority:
+1. `contracts/src/Vault.sol`, `contracts/src/pq/MlDsaKeyStore.sol`, `contracts/src/pq/MlDsaVerifierAdapter.sol` (the vendored verifier under `contracts/lib/ETHDILITHIUM` is out of scope except how we call it). Look for: ways the agent key can move more value than the limits allow or send funds anywhere but the vault; replay or cross-context reuse of a PQ signature (digest construction, nonce, chain id, address binding); proposal lifecycle bugs (expiry, double execution, reject/approve races); reentrancy; unit mistakes (tinybars vs weibars — on Hedera in-contract value is tinybars, 8 decimals); the try/catch in the adapter turning out-of-gas into `false`; anyone being able to grief the key store before sealing; `associate`/`allowToken`; `withdraw`; pause semantics; anything the tests in `contracts/test` claim to cover but do not.
+2. The agent: `web/src/agent/*.ts`, `web/src/app/api/tick/route.ts`, `web/src/app/api/state/route.ts`. Look for: paths where a vault transaction is sent without a signed decision record on HCS first; double execution across concurrent ticks or after a timeout; the public manual trigger being abusable to burn API money or HBAR beyond the stated one run per 10 minutes (note the Vercel site forwards `/api/tick` to a separate agent host via a rewrite in `web/next.config.ts`; the bearer path uses `TICK_SECRET`); prompt-injection surface (what untrusted text reaches the model, and can the model's output do anything the contract does not bound); secrets leaking into responses, logs or the client bundle; bigint/number precision; record canonicalisation mismatches between writer and verifiers (`web/src/lib/records.ts`).
+3. Browser code that signs or verifies: `web/src/lib/browser/*`, `web/src/ui/verify.ts`, `web/src/hooks/*` and the approve flow components. Look for: verification steps that can report success without actually checking (e.g. empty lists passing, errors swallowed into "ok", comparing a hash with itself), the on-chain match step, key vault crypto misuse (IV reuse, key kept beyond lock, export), signing a digest different from what is shown to the user.
+4. ENS: `web/src/lib/ens/read.ts`, `decode.ts`: can a malicious ENS name make the verify page show "verified" falsely (e.g. consent check, ENSIP-25 check, key source labelling)? Hard-coded values that should be resolved (the ENS prize forbids hard-coded values in the demo path).
+5. Claims check: read `README.md`, `contracts/README.md`, the UI copy in `web/src/components` and the footer, and list any statement that the code does not back up.
+
+Run `forge test` in `contracts/` and `pnpm check` in `web/` to confirm the baseline; you may write throwaway PoC tests in the scratch directory `<scratch>/review/` (copy what you need there) to confirm a suspected bug before reporting it — confirmed findings are worth far more than suspicions.
+
+Report format (final message): a ranked list; each finding has severity (critical / high / medium / low), file:line, a concrete failure scenario (inputs → wrong outcome), whether you confirmed it (and how) or it is a suspicion, and the smallest fix. Then a short list of things you checked and found sound. No praise, no padding.

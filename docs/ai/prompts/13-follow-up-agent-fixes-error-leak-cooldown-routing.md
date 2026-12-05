@@ -1,0 +1,18 @@
+# follow-up: Agent fixes: error leak, cooldown routing
+
+Sent 2026-12-05T05:57:06.613Z to a Claude coding agent (model: Opus).
+
+---
+
+Follow-up fixes on the agent from an independent review (your work is committed, deployed and has made real trades on testnet; code is now Prettier-formatted — `pnpm format`, `pnpm check` exist; keep them passing). Work only in `web/src/agent/*`, `web/src/app/api/*`, `web/src/lib/chain/*`, `web/scripts/agent-*.ts`. Other agents are editing `web/src/lib/ens`, `web/src/ui`, `web/src/components`, `web/src/hooks`, and `contracts/` (Vault ABI is changing — see part B). No git add/commit; never read `.env`; do NOT run a live tick (the deployed agent host shares the keys and the HCS chain) — unit tests and read-only calls only.
+
+Part A (do now):
+1. Error text leak: `tick.ts` `errMsg` (≈ line 96, used ≈ 297), `app/api/state/route.ts` (≈ 67) and `app/api/tick/route.ts` (≈ 95) put viem's full `message` into HCS records and API responses; that message includes `URL: …` (an RPC URL may carry an API key) and the request body, and HCS records are permanent. Use `BaseError.shortMessage` (walk the cause chain as `act.ts` `revertName` does), strip anything matching a URL, cap at 200 chars. One shared helper `safeError(e)` with tests (a viem error built with a URL containing `?key=secret` must not leak `secret` or the host).
+2. Routing: a trade that is within the limits but blocked only by the cooldown currently becomes a proposal (`route.ts` ≈ 52); approving it would bypass the limits, and the UI says only over-limit trades are proposed. Change: cooldown-blocked → mode `hold` with routeReason `cooldown until <ts>` (outcome status `deferred`); only over-limit (per-trade or remaining daily) → `propose`. Check the `status` strings the UI understands by grepping `web/src/ui` (read-only) and tell me if `deferred` needs UI support.
+3. `executed` / `proposed` outcomes must always carry `tx`; add an assertion + test.
+4. Put the vault address and chain id into every decision record's `inputs` (`inputs.vault = "eip155:296:0x…"`) so a verifier can tie the record to a contract. And for `rebalance`/`propose` decisions make sure the record's `decision.trade` contains exactly the values sent on-chain (tokenIn, tokenOut, fee, amountIn, minOut, deadline as strings) — a verifier will compare `Executed`/`Proposed` event fields with it; add a test that the trade passed to `act` equals the recorded one.
+
+Part B (after the contracts agent finishes — check `contracts/src/Vault.sol` for `struct TokenConfig`; if it is not there yet, do part A first and then poll the file every couple of minutes, up to ~25 minutes; then run `forge build` in `contracts/` yourself and `pnpm agent:sync-abi`):
+5. The vault gains per-token config `tokenConfig(token) → (allowed, fee, maxInPerTrade, dailyInLimit)` and `tokenUsedToday(token)`; a rebalance that sells a token must satisfy `amountIn <= maxInPerTrade` and the token daily cap, and every trade must use the pinned `fee`. Update `feeds.readVault` (read the config and usage for USDC), take `fee` from the token config instead of `POOL_FEE`, `route.ts` (token-in trade over the token per-trade cap or remaining token daily cap → `propose`; both HBAR-value and token caps apply), the prompt's limits section in `decide.ts`/`mandate.ts` (tell the model the token-side caps), `/api/state` (expose token config + usage, `owner`, `ownerPqKey`, `pqNonce`), and `act.ts` error decoding for the new errors `OverTokenTradeLimit`, `OverTokenDailyLimit`, `WrongFee`. Tests for the new routing boundaries.
+
+`pnpm check` and `pnpm build` from `web/` must pass at the end. Report: status, what changed in `/api/state`'s shape (exact fields) and record shape so the UI agent can follow, test count.
