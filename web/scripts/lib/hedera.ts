@@ -180,17 +180,36 @@ export type State = {
   chainId: 296;
   pq?: { alg: string; helper?: Address; verifier?: Address; adapter?: Address };
   keystore?: { alg: string; address?: Address; keyHash?: Hex; length?: number; sealed?: boolean };
-  vault?: {
-    address?: Address;
-    owner?: Address;
-    agent?: Address;
-    associated?: string[];
-    funded?: string;
-    agentFunded?: string;
-    agentSetUntil?: number;
+  vault?: VaultEntry;
+  /** Vaults replaced by `deploy-vault.ts --new`, newest last, each with the txs that built it. */
+  previousVaults?: (VaultEntry & { retiredAt: string; txs: TxRecord[] })[];
+  /** Funds moved from a previous vault by deploy-migrate.ts (PQ-signed withdraws, then pause). */
+  migration?: {
+    from: Address;
+    to: Address;
+    txs: TxRecord[];
+    before?: Record<string, string>;
+    after?: Record<string, string>;
+    done?: boolean;
   };
   txs: TxRecord[];
 };
+
+export type TokenCfg = { fee: number; maxInPerTrade: string; dailyInLimit: string };
+export type VaultEntry = {
+  address?: Address;
+  owner?: Address;
+  agent?: Address;
+  associated?: string[];
+  tokenConfigs?: Record<string, TokenCfg>;
+  funded?: string;
+  agentFunded?: string;
+  agentSetUntil?: number;
+};
+
+/** Labels of the txs that belong to a vault (vs the shared PQ stack and key store). */
+export const isVaultTx = (label: string) =>
+  /^(deploy Vault|vault\.|fund vault|fund agent)/.test(label);
 
 export function readState(): State {
   if (!existsSync(STATE_FILE)) return { network: "hedera-testnet", chainId: 296, txs: [] };
@@ -315,4 +334,22 @@ export async function assertCodeSize(
   if (size !== expected)
     throw new Error(`${what} at ${addr}: runtime ${size} B on chain, expected ${expected} B`);
   console.log(`     ${what}: runtime ${size} B matches the artifact (${hashscanContract(addr)})`);
+}
+
+/**
+ * Polls `read` until `ok(value)` (the relay reads from the mirror node, which lags consensus). Use it after a
+ * PQ-signed transaction before reading the next digest, so the next signature is over the incremented nonce.
+ */
+export async function waitUntil<T>(
+  what: string,
+  read: () => Promise<T>,
+  ok: (v: T) => boolean,
+  tries = 30,
+): Promise<T> {
+  for (let i = 0; i < tries; i++) {
+    const v = await read();
+    if (ok(v)) return v;
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  throw new Error(`timed out waiting for ${what}`);
 }

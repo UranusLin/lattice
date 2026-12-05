@@ -1,57 +1,57 @@
 {
-  "vault": "0x5a3bf423b20353ab195f6601500f70ee63fc4f91",
-  "at": "2026-12-05T05:08:06.971Z",
+  "vault": "0x89d30ee03b05285c2a9784f320d10f68d37b0cb1",
+  "at": "2026-12-05T06:09:03.321Z",
   "results": [
     {
-      "step": "a rebalance 1 HBAR -> USDC",
+      "step": "a rebalance 0.5 HBAR -> USDC",
       "pass": true,
-      "detail": "in 100000000 tinybars, out 1964079 USDC units (minOut 1905156), gas 276692",
+      "detail": "in 50000000 tinybars, out 974321 USDC units (minOut 945091), gas 278081",
       "txs": [
         {
-          "label": "rebalance 1 HBAR -> USDC",
-          "hash": "0xee138fdcac4c65499513666563257f85bef9750b41494e9e5008f337d35577da",
-          "gasUsed": "276692",
-          "gasLimit": "338167",
+          "label": "rebalance 0.5 HBAR -> USDC",
+          "hash": "0xb51f673c4a8995bb8146a45adda7bef6af972c3531cc704adf67402a3eb92168",
+          "gasUsed": "278081",
+          "gasLimit": "339858",
           "status": "success",
-          "at": "2026-12-05T05:06:51.434Z"
+          "at": "2026-12-05T06:06:35.195Z"
         }
       ]
     },
     {
       "step": "b rebalance 6 HBAR refused",
       "pass": true,
-      "detail": "simulation reverted with OverTradeLimit; failed tx 0xece7d27f9a49f577b4dfef4b5bcbbaa1ae74878a4b8687ce3904ea6920881716",
+      "detail": "simulation reverted with OverTradeLimit; failed tx 0x3a2029fef8b30f09533bdbba119cb4f47d1c1b9cc84823316642628d8f9c9640",
       "txs": [
         {
           "label": "rebalance 6 HBAR (expected to revert)",
-          "hash": "0xece7d27f9a49f577b4dfef4b5bcbbaa1ae74878a4b8687ce3904ea6920881716",
-          "gasUsed": "42294",
+          "hash": "0x3a2029fef8b30f09533bdbba119cb4f47d1c1b9cc84823316642628d8f9c9640",
+          "gasUsed": "42463",
           "gasLimit": "400000",
           "status": "reverted",
-          "at": "2026-12-05T05:07:00.870Z"
+          "at": "2026-12-05T06:06:44.492Z"
         }
       ]
     },
     {
       "step": "c propose 8 HBAR + PQ approve",
       "pass": true,
-      "detail": "proposal 1: approve gasUsed 1608194 (limit 1958716), out 15697801 USDC units",
+      "detail": "proposal 1: approve gasUsed 1647158 (limit 2006139), out 15575512 USDC units",
       "txs": [
         {
           "label": "propose 8 HBAR -> USDC",
-          "hash": "0xa36c08deeaca598a2fd6dee1b53f541ea49edd9d9b8072d6290b2f87632ae609",
-          "gasUsed": "190898",
-          "gasLimit": "233750",
+          "hash": "0x09c8bea0aaffcd7391aa1bc85f1088e99de7a9e0d7885eb30df3f83c99b6b411",
+          "gasUsed": "191067",
+          "gasLimit": "233954",
           "status": "success",
-          "at": "2026-12-05T05:07:10.558Z"
+          "at": "2026-12-05T06:06:52.858Z"
         },
         {
           "label": "approve(1) with ML-DSA-65 signature",
-          "hash": "0x40bc5c694b92207634bdcc1d6c4414127f5bb850ea40560f2569e14f0d89c46e",
-          "gasUsed": "1608194",
-          "gasLimit": "1958716",
+          "hash": "0x5489c5d9f0a43ad7e3be531fead1ff96e1bdf64b56b859e41ba469385abd772f",
+          "gasUsed": "1647158",
+          "gasLimit": "2006139",
           "status": "success",
-          "at": "2026-12-05T05:07:22.061Z"
+          "at": "2026-12-05T06:07:03.256Z"
         }
       ]
     },
@@ -64,15 +64,124 @@
     {
       "step": "e rebalance USDC -> HBAR",
       "pass": true,
-      "detail": "in 500000 USDC units, out 25349217 tinybars (minOut 24588740), gas 1653379",
+      "detail": "in 500000 USDC units, out 25547689 tinybars (minOut 24781258), gas 1679769",
       "txs": [
         {
           "label": "rebalance USDC -> HBAR",
-          "hash": "0x7d989b1aa3cefc30bbc3903368619887fd8c76c02abbc548ff451783d51cb573",
-          "gasUsed": "1653379",
-          "gasLimit": "2030966",
+          "hash": "0x2487d4b0677a72860c8b59679f6fcebe019a7b5fb4fbcaaffe446011d2d253e6",
+          "gasUsed": "1679769",
+          "gasLimit": "2063339",
           "status": "success",
-          "at": "2026-12-05T05:08:02.737Z"
+          "at": "2026-12-05T06:07:46.977Z"
+        }
+      ]
+    },
+    {
+      "step": "f sell above maxInPerTrade refused",
+      "pass": true,
+      "detail": "amountIn 10000001 > max 10000000: simulation reverted with OverTokenTradeLimit; failed tx 0xa71e60dafb0dbb479d0e365316627d41b001f5104fb3fa1666b5e3457f7ef4a7",
+      "txs": [
+        {
+          "label": "rebalance sell 10000001 USDC units (expected to revert)",
+          "hash": "0xa71e60dafb0dbb479d0e365316627d41b001f5104fb3fa1666b5e3457f7ef4a7",
+          "gasUsed": "47690",
+          "gasLimit": "400000",
+          "status": "reverted",
+          "at": "2026-12-05T06:08:57.030Z"
+        }
+      ]
+    },
+    {
+      "step": "g wrong fee refused",
+      "pass": true,
+      "detail": "fee 1500 instead of 3000: simulation reverted with WrongFee",
+      "txs": []
+    },
+    {
+      "step": "h dump whole USDC balance refused",
+      "pass": true,
+      "detail": "sell all 42985316 USDC units with minOut 1: simulation reverted with OverTokenTradeLimit",
+      "txs": []
+    }
+  ],
+  "previousRuns": [
+    {
+      "vault": "0x5a3bf423b20353ab195f6601500f70ee63fc4f91",
+      "at": "2026-12-05T05:08:06.971Z",
+      "results": [
+        {
+          "step": "a rebalance 1 HBAR -> USDC",
+          "pass": true,
+          "detail": "in 100000000 tinybars, out 1964079 USDC units (minOut 1905156), gas 276692",
+          "txs": [
+            {
+              "label": "rebalance 1 HBAR -> USDC",
+              "hash": "0xee138fdcac4c65499513666563257f85bef9750b41494e9e5008f337d35577da",
+              "gasUsed": "276692",
+              "gasLimit": "338167",
+              "status": "success",
+              "at": "2026-12-05T05:06:51.434Z"
+            }
+          ]
+        },
+        {
+          "step": "b rebalance 6 HBAR refused",
+          "pass": true,
+          "detail": "simulation reverted with OverTradeLimit; failed tx 0xece7d27f9a49f577b4dfef4b5bcbbaa1ae74878a4b8687ce3904ea6920881716",
+          "txs": [
+            {
+              "label": "rebalance 6 HBAR (expected to revert)",
+              "hash": "0xece7d27f9a49f577b4dfef4b5bcbbaa1ae74878a4b8687ce3904ea6920881716",
+              "gasUsed": "42294",
+              "gasLimit": "400000",
+              "status": "reverted",
+              "at": "2026-12-05T05:07:00.870Z"
+            }
+          ]
+        },
+        {
+          "step": "c propose 8 HBAR + PQ approve",
+          "pass": true,
+          "detail": "proposal 1: approve gasUsed 1608194 (limit 1958716), out 15697801 USDC units",
+          "txs": [
+            {
+              "label": "propose 8 HBAR -> USDC",
+              "hash": "0xa36c08deeaca598a2fd6dee1b53f541ea49edd9d9b8072d6290b2f87632ae609",
+              "gasUsed": "190898",
+              "gasLimit": "233750",
+              "status": "success",
+              "at": "2026-12-05T05:07:10.558Z"
+            },
+            {
+              "label": "approve(1) with ML-DSA-65 signature",
+              "hash": "0x40bc5c694b92207634bdcc1d6c4414127f5bb850ea40560f2569e14f0d89c46e",
+              "gasUsed": "1608194",
+              "gasLimit": "1958716",
+              "status": "success",
+              "at": "2026-12-05T05:07:22.061Z"
+            }
+          ]
+        },
+        {
+          "step": "d approve again refused",
+          "pass": true,
+          "detail": "simulation reverted with ProposalNotPending",
+          "txs": []
+        },
+        {
+          "step": "e rebalance USDC -> HBAR",
+          "pass": true,
+          "detail": "in 500000 USDC units, out 25349217 tinybars (minOut 24588740), gas 1653379",
+          "txs": [
+            {
+              "label": "rebalance USDC -> HBAR",
+              "hash": "0x7d989b1aa3cefc30bbc3903368619887fd8c76c02abbc548ff451783d51cb573",
+              "gasUsed": "1653379",
+              "gasLimit": "2030966",
+              "status": "success",
+              "at": "2026-12-05T05:08:02.737Z"
+            }
+          ]
         }
       ]
     }

@@ -76,43 +76,35 @@
     },
     {
       "label": "deploy Vault",
-      "hash": "0x364cd76acbbea7053e7270bd5fbf3e3aeb82d804bae862cd53fb2cdce640bbbb",
-      "gasUsed": "2674359",
-      "gasLimit": "3256328",
+      "hash": "0x7f2f261d853a349d1d9b4064b5b211cbc613845ddf4eaa2506442f6641cbc83f",
+      "gasUsed": "3004319",
+      "gasLimit": "3657917",
       "status": "success",
-      "at": "2026-12-05T05:05:53.239Z"
+      "at": "2026-12-05T06:05:10.236Z"
     },
     {
-      "label": "vault.associate(USDC)",
-      "hash": "0x3a73cd2dfc5920f892d6c316060fd11a3b4db273399ea1301568f323d667ad2b",
-      "gasUsed": "753794",
-      "gasLimit": "918840",
+      "label": "vault.associate(USDC, cfg) (PQ-signed)",
+      "hash": "0x7c552746bfba2ea27570e469da2dfd88053432bcdf09eabcdc12bbb16fec59f1",
+      "gasUsed": "2188716",
+      "gasLimit": "2665260",
       "status": "success",
-      "at": "2026-12-05T05:06:04.452Z"
+      "at": "2026-12-05T06:05:18.978Z"
     },
     {
-      "label": "fund vault 30 HBAR",
-      "hash": "0xd3de60a89ae6a028ac1bd87fdec5d68f496af8d6e272f4849953aea26fbd75a5",
+      "label": "fund vault 1 HBAR",
+      "hash": "0xd6cee69629826b386060a43ecd5f9e447b1dc371583e5b88c4aeccbd6cf43018",
       "gasUsed": "21055",
       "gasLimit": "25625",
       "status": "success",
-      "at": "2026-12-05T05:06:14.421Z"
-    },
-    {
-      "label": "fund agent 10 HBAR",
-      "hash": "0x3a8669389ceebb164a58ae9b7f7341047e54ee8c9f87c8746748691988fb43b3",
-      "gasUsed": "607856",
-      "gasLimit": "741222",
-      "status": "success",
-      "at": "2026-12-05T05:06:25.218Z"
+      "at": "2026-12-05T06:05:27.835Z"
     },
     {
       "label": "vault.setAgent (PQ-signed)",
-      "hash": "0x71c20a8140534d1798016efc5f00f41b853bf53529b9cfc0aa82128f564ef0e9",
-      "gasUsed": "1435067",
-      "gasLimit": "1748006",
+      "hash": "0xe2fb6f06d4f9f5e2bd97d58a4079a705b11a4965bbb15c1422fecaed86905b5e",
+      "gasUsed": "1411361",
+      "gasLimit": "1734090",
       "status": "success",
-      "at": "2026-12-05T05:06:36.506Z"
+      "at": "2026-12-05T06:05:37.818Z"
     }
   ],
   "pq": {
@@ -129,14 +121,119 @@
     "sealed": true
   },
   "vault": {
-    "address": "0x5a3bf423b20353ab195f6601500f70ee63fc4f91",
+    "address": "0x89d30ee03b05285c2a9784f320d10f68d37b0cb1",
     "owner": "0x120DCB368F6EFED49f13009E0B7B609A6b11Ce91",
     "associated": [
       "0x0000000000000000000000000000000000001549"
     ],
-    "funded": "30",
-    "agentFunded": "0x6ad1b951Bd2Eb04c6515ccDDBba08542806751Ac",
+    "tokenConfigs": {
+      "0x0000000000000000000000000000000000001549": {
+        "fee": 3000,
+        "maxInPerTrade": "10000000",
+        "dailyInLimit": "40000000"
+      }
+    },
+    "funded": "1",
     "agent": "0x6ad1b951Bd2Eb04c6515ccDDBba08542806751Ac",
-    "agentSetUntil": 1797051985
+    "agentSetUntil": 1797055527
+  },
+  "previousVaults": [
+    {
+      "address": "0x5a3bf423b20353ab195f6601500f70ee63fc4f91",
+      "owner": "0x120DCB368F6EFED49f13009E0B7B609A6b11Ce91",
+      "associated": [
+        "0x0000000000000000000000000000000000001549"
+      ],
+      "funded": "30",
+      "agentFunded": "0x6ad1b951Bd2Eb04c6515ccDDBba08542806751Ac",
+      "agent": "0x6ad1b951Bd2Eb04c6515ccDDBba08542806751Ac",
+      "agentSetUntil": 1797051985,
+      "retiredAt": "2026-12-05T06:05:03.055Z",
+      "txs": [
+        {
+          "label": "deploy Vault",
+          "hash": "0x364cd76acbbea7053e7270bd5fbf3e3aeb82d804bae862cd53fb2cdce640bbbb",
+          "gasUsed": "2674359",
+          "gasLimit": "3256328",
+          "status": "success",
+          "at": "2026-12-05T05:05:53.239Z"
+        },
+        {
+          "label": "vault.associate(USDC)",
+          "hash": "0x3a73cd2dfc5920f892d6c316060fd11a3b4db273399ea1301568f323d667ad2b",
+          "gasUsed": "753794",
+          "gasLimit": "918840",
+          "status": "success",
+          "at": "2026-12-05T05:06:04.452Z"
+        },
+        {
+          "label": "fund vault 30 HBAR",
+          "hash": "0xd3de60a89ae6a028ac1bd87fdec5d68f496af8d6e272f4849953aea26fbd75a5",
+          "gasUsed": "21055",
+          "gasLimit": "25625",
+          "status": "success",
+          "at": "2026-12-05T05:06:14.421Z"
+        },
+        {
+          "label": "fund agent 10 HBAR",
+          "hash": "0x3a8669389ceebb164a58ae9b7f7341047e54ee8c9f87c8746748691988fb43b3",
+          "gasUsed": "607856",
+          "gasLimit": "741222",
+          "status": "success",
+          "at": "2026-12-05T05:06:25.218Z"
+        },
+        {
+          "label": "vault.setAgent (PQ-signed)",
+          "hash": "0x71c20a8140534d1798016efc5f00f41b853bf53529b9cfc0aa82128f564ef0e9",
+          "gasUsed": "1435067",
+          "gasLimit": "1748006",
+          "status": "success",
+          "at": "2026-12-05T05:06:36.506Z"
+        }
+      ]
+    }
+  ],
+  "migration": {
+    "from": "0x5A3Bf423B20353aB195f6601500F70ee63FC4F91",
+    "to": "0x89d30ee03b05285c2a9784f320d10f68d37b0cb1",
+    "txs": [
+      {
+        "label": "old vault pause()",
+        "hash": "0xc38c6f5bcd4d160ccbec34787d492ca1c43a685dbd7041434904c8dcce3dbe8b",
+        "gasUsed": "27384",
+        "gasLimit": "33484",
+        "status": "success",
+        "at": "2026-12-05T06:05:55.626Z"
+      },
+      {
+        "label": "old vault withdraw 26.935483 USDC to new vault (PQ-signed)",
+        "hash": "0x9741ca5773ef2e3cef6770d4f7e51e10e6a7179cf90942268c024e80d2f59fa6",
+        "gasUsed": "1417718",
+        "gasLimit": "1741888",
+        "status": "success",
+        "at": "2026-12-05T06:06:07.422Z"
+      },
+      {
+        "label": "old vault withdraw 16.25349217 HBAR to new vault (PQ-signed)",
+        "hash": "0x3c1210de9ff3e66771c4207646ddd49c94e98e24bd3a2bd38a971c0a98f96391",
+        "gasUsed": "1403516",
+        "gasLimit": "1737940",
+        "status": "success",
+        "at": "2026-12-05T06:06:19.422Z"
+      }
+    ],
+    "before": {
+      "oldHbarTinybars": "1625349217",
+      "oldUsdcUnits": "26935483",
+      "newHbarTinybars": "100000000",
+      "newUsdcUnits": "0"
+    },
+    "after": {
+      "oldHbarTinybars": "0",
+      "oldUsdcUnits": "0",
+      "newHbarTinybars": "1725349217",
+      "newUsdcUnits": "26935483"
+    },
+    "done": true
   }
 }

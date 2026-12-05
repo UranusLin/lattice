@@ -22,7 +22,8 @@
     "smoke:vault": "tsx scripts/smoke-vault.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test"
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test",
+    "deploy:migrate": "tsx scripts/deploy-migrate.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",

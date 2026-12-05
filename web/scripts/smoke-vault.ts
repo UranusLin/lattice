@@ -1,16 +1,24 @@
 /**
  * Smoke test of the deployed vault on Hedera testnet. Owner = DEPLOYER_PRIVATE_KEY, agent = AGENT_ECDSA_PRIVATE_KEY.
- *   a. agent rebalance 1 HBAR -> USDC, minOut = QuoterV2 quote - 3%                     expect success
+ * Vault v2: every trade uses the pool fee pinned in tokenConfig(USDC); USDC sales are capped in USDC units.
+ *   a. agent rebalance 0.5 HBAR -> USDC, minOut = QuoterV2 quote - 3%                   expect success
  *   b. agent rebalance 6 HBAR -> USDC (> maxPerTrade 5)                                 expect OverTradeLimit
  *      (--send-refused also sends it once with a manual gas limit, so a failed tx shows on HashScan)
  *   c. agent propose 8 HBAR -> USDC; owner approve(id, ML-DSA signature)                expect success
  *   d. owner approve(id) again (simulation only)                                         expect ProposalNotPending
  *   e. agent rebalance 0.5 USDC -> HBAR (after the cooldown), exercises the unwrap path expect success
- * Results (tx hashes, gas) go to web/deployments/hedera-testnet-smoke.json.
+ *   f. agent sells maxInPerTrade + 1 unit of USDC (minOut 1 HBAR)                        expect OverTokenTradeLimit
+ *      (--send-refused also sends it once, after the cooldown, so the failed tx shows on HashScan)
+ *   g. agent rebalance with a fee other than the pinned one                              expect WrongFee
+ *   h. the review's attack shape: sell the vault's whole USDC balance with minOut = 1    expect OverTokenTradeLimit
+ * HBAR amounts are kept small so the live agent keeps most of its daily HBAR limit. f and h are simulated after the
+ * cooldown (the cooldown check runs before the token cap). Results go to web/deployments/hedera-testnet-smoke.json;
+ * results of earlier runs (other vaults) are kept under `previousRuns`.
  *
- *   pnpm tsx scripts/smoke-vault.ts [--send-refused] [--only a,b,c,d,e]
+ *   pnpm tsx scripts/smoke-vault.ts [--send-refused] [--only a,b,c,d,e,f,g,h]
  * Env: DEPLOYER_PRIVATE_KEY, AGENT_ECDSA_PRIVATE_KEY, HEDERA_RPC_URL, PQ_LEVEL.
  */
+import { existsSync, readFileSync } from "node:fs";
 import {
   BaseError,
   ContractFunctionRevertedError,
@@ -25,7 +33,6 @@ import {
 } from "viem";
 import {
   ADDR,
-  POOL_FEE,
   SMOKE_FILE,
   artifact,
   hbarToTinybars,
@@ -73,7 +80,7 @@ function revertName(e: unknown): string {
 async function main(): Promise<void> {
   loadEnv();
   const args = parseArgs();
-  const only = new Set((args.opts.get("only") ?? "a,b,c,d,e").split(","));
+  const only = new Set((args.opts.get("only") ?? "a,b,c,d,e,f,g,h").split(","));
   const pub = publicClient();
   const ownerW = walletFor("DEPLOYER_PRIVATE_KEY");
   const agentW = walletFor("AGENT_ECDSA_PRIVATE_KEY");
@@ -85,13 +92,46 @@ async function main(): Promise<void> {
   const vaultAbi: Abi = artifact("Vault.sol", "Vault").abi;
   const ownerKey = loadOwnerKey();
   const results: StepResult[] = [];
+  const prior = existsSync(SMOKE_FILE)
+    ? (JSON.parse(readFileSync(SMOKE_FILE, "utf8")) as {
+        vault?: string;
+        previousRuns?: unknown[];
+      } & Record<string, unknown>)
+    : undefined;
+  const previousRuns =
+    prior && prior.vault && prior.vault !== vault
+      ? [...(prior.previousRuns ?? []), { ...prior, previousRuns: undefined }]
+      : (prior?.previousRuns ?? []);
 
   const read = <T>(functionName: string, a: readonly unknown[] = []) =>
     pub.readContract({ address: vault, abi: vaultAbi, functionName, args: a }) as Promise<T>;
   const usdcOf = (a: Address) =>
     pub.readContract({ address: ADDR.usdc, abi: erc20Abi, functionName: "balanceOf", args: [a] });
+  const usdcCfg = await read<readonly [boolean, number, bigint, bigint]>("tokenConfig", [
+    ADDR.usdc,
+  ]).then(([allowed, fee, maxInPerTrade, dailyInLimit]) => ({
+    allowed,
+    fee,
+    maxInPerTrade,
+    dailyInLimit,
+  }));
+  if (!usdcCfg.allowed) throw new Error("USDC is not allowed on this vault");
+  const FEE = usdcCfg.fee;
+  console.log(
+    `vault ${vault}: USDC fee ${FEE}, maxInPerTrade ${usdcCfg.maxInPerTrade}, dailyInLimit ${usdcCfg.dailyInLimit}`,
+  );
+  // preflight: c needs 8 HBAR in the vault, h needs more USDC than the per-trade cap
+  const vaultHbar = (await pub.getBalance({ address: vault })) / 10n ** 10n;
+  const vaultUsdc = await usdcOf(vault);
+  console.log(`vault holds ${Number(vaultHbar) / 1e8} HBAR and ${Number(vaultUsdc) / 1e6} USDC`);
+  if (only.has("c") && vaultHbar < hbarToTinybars(8.5))
+    throw new Error(
+      "vault holds < 8.5 HBAR: step c would leave a dangling proposal; fund it first",
+    );
+  if (only.has("h") && vaultUsdc <= usdcCfg.maxInPerTrade)
+    throw new Error("vault holds <= maxInPerTrade USDC: step h would not test the attack shape");
   const quote = async (tokenIn: Address, tokenOut: Address, amountIn: bigint) => {
-    const path = encodePacked(["address", "uint24", "address"], [tokenIn, POOL_FEE, tokenOut]);
+    const path = encodePacked(["address", "uint24", "address"], [tokenIn, FEE, tokenOut]);
     const { result } = await pub.simulateContract({
       address: ADDR.quoter,
       abi: quoterAbi,
@@ -107,7 +147,7 @@ async function main(): Promise<void> {
     return {
       tokenIn: ZERO,
       tokenOut: ADDR.usdc,
-      fee: POOL_FEE,
+      fee: FEE,
       amountIn,
       minOut: (q * 97n) / 100n,
       deadline: (await now()) + ttl,
@@ -152,17 +192,42 @@ async function main(): Promise<void> {
       results.push({ step, pass: false, detail, txs });
       console.log(`  FAIL ${detail}`);
     }
-    writeJson(SMOKE_FILE, { vault, at: new Date().toISOString(), results });
+    writeJson(SMOKE_FILE, { vault, at: new Date().toISOString(), results, previousRuns });
   };
 
   const recordHash = (s: string) => keccak256(toHex(s));
 
-  await run("a rebalance 1 HBAR -> USDC", async (txs) => {
-    const t = await buy(1, 600n);
+  const waitCooldown = async () => {
+    const policy = await read<{ cooldown: number }>("policy");
+    const readyAt = (await read<bigint>("lastRebalanceAt")) + BigInt(policy.cooldown);
+    for (let t = await now(); t < readyAt; t = await now()) {
+      console.log(`  waiting for the cooldown (${readyAt - t}s)`);
+      await sleep(Number(readyAt - t + 3n) * 1000);
+    }
+  };
+  const expectRevert = async (c: Required<Clients>, fn: string, a: readonly unknown[]) => {
+    try {
+      await simulate(c, fn, a);
+      return "no revert";
+    } catch (e) {
+      return revertName(e);
+    }
+  };
+  const sell = async (amountIn: bigint, minOut: bigint, fee = FEE): Promise<Trade> => ({
+    tokenIn: ADDR.usdc,
+    tokenOut: ZERO,
+    fee,
+    amountIn,
+    minOut,
+    deadline: (await now()) + 600n,
+  });
+
+  await run("a rebalance 0.5 HBAR -> USDC", async (txs) => {
+    const t = await buy(0.5, 600n);
     await simulate(agentC, "rebalance", [t, recordHash("smoke-a")]);
     const before = await usdcOf(vault);
     txs.push(
-      (await tx(agentC, "rebalance 1 HBAR -> USDC", "rebalance", [t, recordHash("smoke-a")]))
+      (await tx(agentC, "rebalance 0.5 HBAR -> USDC", "rebalance", [t, recordHash("smoke-a")]))
         .record,
     );
     const got = (await usdcOf(vault)) - before;
@@ -230,12 +295,7 @@ async function main(): Promise<void> {
   });
 
   await run("e rebalance USDC -> HBAR", async (txs) => {
-    const policy = await read<{ cooldown: number }>("policy");
-    const readyAt = (await read<bigint>("lastRebalanceAt")) + BigInt(policy.cooldown);
-    for (let t = await now(); t < readyAt; t = await now()) {
-      console.log(`  waiting for the cooldown (${readyAt - t}s)`);
-      await sleep(Number(readyAt - t + 3n) * 1000);
-    }
+    await waitCooldown();
     const bal = await usdcOf(vault);
     const amountIn = bal < 1_000_000n ? bal / 2n : 500_000n;
     if (amountIn === 0n) throw new Error("vault holds no USDC");
@@ -243,7 +303,7 @@ async function main(): Promise<void> {
     const t: Trade = {
       tokenIn: ADDR.usdc,
       tokenOut: ZERO,
-      fee: POOL_FEE,
+      fee: FEE,
       amountIn,
       minOut: (q * 97n) / 100n,
       deadline: (await now()) + 600n,
@@ -255,6 +315,48 @@ async function main(): Promise<void> {
     );
     const gotTinybars = ((await pub.getBalance({ address: vault })) - before) / 10n ** 10n;
     return `in ${amountIn} USDC units, out ${gotTinybars} tinybars (minOut ${t.minOut}), gas ${txs[0].gasUsed}`;
+  });
+
+  await run("f sell above maxInPerTrade refused", async (txs) => {
+    await waitCooldown();
+    const t = await sell(usdcCfg.maxInPerTrade + 1n, hbarToTinybars(1));
+    const name = await expectRevert(agentC, "rebalance", [t, recordHash("smoke-f")]);
+    if (name !== "OverTokenTradeLimit")
+      throw new Error(`expected OverTokenTradeLimit, got ${name}`);
+    if (args.flags.has("send-refused")) {
+      const r = await tx(
+        agentC,
+        `rebalance sell ${t.amountIn} USDC units (expected to revert)`,
+        "rebalance",
+        [t, recordHash("smoke-f")],
+        400_000n,
+      );
+      txs.push(r.record);
+      if (r.receipt.status !== "reverted")
+        throw new Error("the refused trade did not revert on chain");
+    }
+    return `amountIn ${t.amountIn} > max ${usdcCfg.maxInPerTrade}: simulation reverted with ${name}${txs.length ? `; failed tx ${txs[0].hash}` : ""}`;
+  });
+
+  await run("g wrong fee refused", async () => {
+    const wrong = FEE === 3000 ? 1500 : 3000;
+    const t = await buy(0.5, 600n);
+    t.fee = wrong;
+    const name = await expectRevert(agentC, "rebalance", [t, recordHash("smoke-g")]);
+    if (name !== "WrongFee") throw new Error(`expected WrongFee, got ${name}`);
+    return `fee ${wrong} instead of ${FEE}: simulation reverted with ${name}`;
+  });
+
+  await run("h dump whole USDC balance refused", async () => {
+    await waitCooldown();
+    const bal = await usdcOf(vault);
+    if (bal <= usdcCfg.maxInPerTrade)
+      throw new Error(`vault holds only ${bal} USDC units (<= cap): not the attack shape`);
+    const t = await sell(bal, 1n);
+    const name = await expectRevert(agentC, "rebalance", [t, recordHash("smoke-h")]);
+    if (name !== "OverTokenTradeLimit")
+      throw new Error(`expected OverTokenTradeLimit, got ${name}`);
+    return `sell all ${bal} USDC units with minOut 1: simulation reverted with ${name}`;
   });
 
   console.log("\nsummary");
