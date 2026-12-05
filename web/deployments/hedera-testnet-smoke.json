@@ -1,0 +1,80 @@
+{
+  "vault": "0x5a3bf423b20353ab195f6601500f70ee63fc4f91",
+  "at": "2026-12-05T05:08:06.971Z",
+  "results": [
+    {
+      "step": "a rebalance 1 HBAR -> USDC",
+      "pass": true,
+      "detail": "in 100000000 tinybars, out 1964079 USDC units (minOut 1905156), gas 276692",
+      "txs": [
+        {
+          "label": "rebalance 1 HBAR -> USDC",
+          "hash": "0xee138fdcac4c65499513666563257f85bef9750b41494e9e5008f337d35577da",
+          "gasUsed": "276692",
+          "gasLimit": "338167",
+          "status": "success",
+          "at": "2026-12-05T05:06:51.434Z"
+        }
+      ]
+    },
+    {
+      "step": "b rebalance 6 HBAR refused",
+      "pass": true,
+      "detail": "simulation reverted with OverTradeLimit; failed tx 0xece7d27f9a49f577b4dfef4b5bcbbaa1ae74878a4b8687ce3904ea6920881716",
+      "txs": [
+        {
+          "label": "rebalance 6 HBAR (expected to revert)",
+          "hash": "0xece7d27f9a49f577b4dfef4b5bcbbaa1ae74878a4b8687ce3904ea6920881716",
+          "gasUsed": "42294",
+          "gasLimit": "400000",
+          "status": "reverted",
+          "at": "2026-12-05T05:07:00.870Z"
+        }
+      ]
+    },
+    {
+      "step": "c propose 8 HBAR + PQ approve",
+      "pass": true,
+      "detail": "proposal 1: approve gasUsed 1608194 (limit 1958716), out 15697801 USDC units",
+      "txs": [
+        {
+          "label": "propose 8 HBAR -> USDC",
+          "hash": "0xa36c08deeaca598a2fd6dee1b53f541ea49edd9d9b8072d6290b2f87632ae609",
+          "gasUsed": "190898",
+          "gasLimit": "233750",
+          "status": "success",
+          "at": "2026-12-05T05:07:10.558Z"
+        },
+        {
+          "label": "approve(1) with ML-DSA-65 signature",
+          "hash": "0x40bc5c694b92207634bdcc1d6c4414127f5bb850ea40560f2569e14f0d89c46e",
+          "gasUsed": "1608194",
+          "gasLimit": "1958716",
+          "status": "success",
+          "at": "2026-12-05T05:07:22.061Z"
+        }
+      ]
+    },
+    {
+      "step": "d approve again refused",
+      "pass": true,
+      "detail": "simulation reverted with ProposalNotPending",
+      "txs": []
+    },
+    {
+      "step": "e rebalance USDC -> HBAR",
+      "pass": true,
+      "detail": "in 500000 USDC units, out 25349217 tinybars (minOut 24588740), gas 1653379",
+      "txs": [
+        {
+          "label": "rebalance USDC -> HBAR",
+          "hash": "0x7d989b1aa3cefc30bbc3903368619887fd8c76c02abbc548ff451783d51cb573",
+          "gasUsed": "1653379",
+          "gasLimit": "2030966",
+          "status": "success",
+          "at": "2026-12-05T05:08:02.737Z"
+        }
+      ]
+    }
+  ]
+}

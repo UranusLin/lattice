@@ -50,7 +50,8 @@ function agentAddress(opt: string | undefined): Address | undefined {
     return getAddress(opt);
   }
   if (!existsSync(AGENT_PUBLIC_FILE)) return undefined;
-  const j = JSON.parse(readFileSync(AGENT_PUBLIC_FILE, "utf8")) as { address?: string };
+  const raw = JSON.parse(readFileSync(AGENT_PUBLIC_FILE, "utf8")) as { address?: string; agentAddress?: string };
+  const j = { address: raw.address ?? raw.agentAddress };
   if (!j.address || !isAddress(j.address)) throw new Error(`${AGENT_PUBLIC_FILE} has no valid address`);
   return getAddress(j.address);
 }

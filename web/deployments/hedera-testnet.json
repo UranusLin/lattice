@@ -73,6 +73,46 @@
       "gasLimit": "88063",
       "status": "success",
       "at": "2026-12-05T05:01:19.562Z"
+    },
+    {
+      "label": "deploy Vault",
+      "hash": "0x364cd76acbbea7053e7270bd5fbf3e3aeb82d804bae862cd53fb2cdce640bbbb",
+      "gasUsed": "2674359",
+      "gasLimit": "3256328",
+      "status": "success",
+      "at": "2026-12-05T05:05:53.239Z"
+    },
+    {
+      "label": "vault.associate(USDC)",
+      "hash": "0x3a73cd2dfc5920f892d6c316060fd11a3b4db273399ea1301568f323d667ad2b",
+      "gasUsed": "753794",
+      "gasLimit": "918840",
+      "status": "success",
+      "at": "2026-12-05T05:06:04.452Z"
+    },
+    {
+      "label": "fund vault 30 HBAR",
+      "hash": "0xd3de60a89ae6a028ac1bd87fdec5d68f496af8d6e272f4849953aea26fbd75a5",
+      "gasUsed": "21055",
+      "gasLimit": "25625",
+      "status": "success",
+      "at": "2026-12-05T05:06:14.421Z"
+    },
+    {
+      "label": "fund agent 10 HBAR",
+      "hash": "0x3a8669389ceebb164a58ae9b7f7341047e54ee8c9f87c8746748691988fb43b3",
+      "gasUsed": "607856",
+      "gasLimit": "741222",
+      "status": "success",
+      "at": "2026-12-05T05:06:25.218Z"
+    },
+    {
+      "label": "vault.setAgent (PQ-signed)",
+      "hash": "0x71c20a8140534d1798016efc5f00f41b853bf53529b9cfc0aa82128f564ef0e9",
+      "gasUsed": "1435067",
+      "gasLimit": "1748006",
+      "status": "success",
+      "at": "2026-12-05T05:06:36.506Z"
     }
   ],
   "pq": {
@@ -87,5 +127,16 @@
     "keyHash": "0x86f9c3c45a5f66d0f371b40515ceade80046d69c35214d3fffaac6263563b86f",
     "length": 38112,
     "sealed": true
+  },
+  "vault": {
+    "address": "0x5a3bf423b20353ab195f6601500f70ee63fc4f91",
+    "owner": "0x120DCB368F6EFED49f13009E0B7B609A6b11Ce91",
+    "associated": [
+      "0x0000000000000000000000000000000000001549"
+    ],
+    "funded": "30",
+    "agentFunded": "0x6ad1b951Bd2Eb04c6515ccDDBba08542806751Ac",
+    "agent": "0x6ad1b951Bd2Eb04c6515ccDDBba08542806751Ac",
+    "agentSetUntil": 1797051985
   }
 }
