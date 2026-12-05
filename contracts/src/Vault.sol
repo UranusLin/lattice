@@ -22,6 +22,14 @@ contract Vault {
         uint32 cooldown; // seconds between agent rebalances
     }
 
+    /// @dev Per-token limits are in the token's own units; `fee` pins the SaucerSwap pool used for this token.
+    struct TokenConfig {
+        bool allowed;
+        uint24 fee;
+        uint256 maxInPerTrade;
+        uint256 dailyInLimit;
+    }
+
     struct Trade {
         address tokenIn; // address(0) = HBAR
         address tokenOut; // address(0) = HBAR
@@ -52,6 +60,7 @@ contract Vault {
     bytes32 public constant TAG_SET_AGENT = keccak256("LATTICE_SET_AGENT");
     bytes32 public constant TAG_WITHDRAW = keccak256("LATTICE_WITHDRAW");
     bytes32 public constant TAG_UNPAUSE = keccak256("LATTICE_UNPAUSE");
+    bytes32 public constant TAG_ALLOW_TOKEN = keccak256("LATTICE_ALLOW_TOKEN");
 
     address public constant HTS = address(0x167);
     int64 internal constant HTS_SUCCESS = 22;
@@ -74,7 +83,9 @@ contract Vault {
     uint256 public proposalCount;
 
     Policy internal _policy;
-    mapping(address token => bool) internal _allowed;
+    /// @notice Owner-set config per token (allowlist, pinned pool fee, agent sell caps in token units).
+    mapping(address token => TokenConfig) public tokenConfig;
+    mapping(address token => mapping(uint256 day => uint256 used)) public tokenDailyUsed;
     mapping(uint256 day => uint256 used) public dailyUsed;
     mapping(uint256 id => Proposal) internal _proposals;
 
@@ -98,7 +109,8 @@ contract Vault {
     event AgentSet(address indexed agent, uint64 expiry);
     event Withdrawn(address indexed token, uint256 amount, address indexed to);
     event PauseSet(bool paused);
-    event TokenAllowed(address indexed token);
+    event TokenAllowed(address indexed token, uint24 fee, uint256 maxInPerTrade, uint256 dailyInLimit);
+    event TokenDisallowed(address indexed token);
 
     // ---------------------------------------------------------------- errors
 
@@ -120,6 +132,9 @@ contract Vault {
     error BadPqSignature();
     error AssociateFailed(int64 code);
     error TransferFailed();
+    error WrongFee(uint24 given, uint24 expected);
+    error OverTokenTradeLimit(address token, uint256 amountIn, uint256 max);
+    error OverTokenDailyLimit(address token, uint256 wouldUse, uint256 limit);
 
     // ---------------------------------------------------------------- modifiers
 
@@ -168,8 +183,9 @@ contract Vault {
 
     // ---------------------------------------------------------------- agent
 
-    /// @notice Executes a trade within the policy limits. HBAR-in is charged `amountIn`; token-in is charged the
-    /// HBAR actually received (pre-checked with `minOut`, re-checked after the swap).
+    /// @notice Executes a trade within the policy limits. HBAR-in is charged `amountIn` against the HBAR limits.
+    /// Token-in must fit the token's own caps (token units) AND is charged the HBAR actually received against the
+    /// HBAR limits (pre-checked with `minOut`, re-checked after the swap).
     function rebalance(Trade calldata t, bytes32 recordHash) external nonReentrant onlyAgent whenNotPaused {
         uint256 value = _validate(t);
         Policy memory p = _policy;
@@ -179,6 +195,7 @@ contract Vault {
         if (lastRebalanceAt != 0 && block.timestamp < lastRebalanceAt + p.cooldown) {
             revert Cooldown(lastRebalanceAt + p.cooldown);
         }
+        if (t.tokenIn != address(0)) _consumeTokenCap(t.tokenIn, t.amountIn, day);
         dailyUsed[day] = usedBefore + value;
         lastRebalanceAt = block.timestamp;
         uint256 received = _execute(t, recordHash, 0, false);
@@ -264,18 +281,27 @@ contract Vault {
         emit PauseSet(false);
     }
 
-    /// @notice Associates the vault with an HTS token through the system contract and allows it.
-    function associate(address token) external onlyOwner {
+    /// @notice Associates the vault with an HTS token through the system contract and allows it with `cfg`;
+    /// needs the owner's PQ signature over allowTokenDigest (cfg.allowed is ignored).
+    function associate(address token, TokenConfig calldata cfg, bytes calldata pqSig) external onlyOwner {
+        _checkPq(allowTokenDigest(token, cfg.fee, cfg.maxInPerTrade, cfg.dailyInLimit), pqSig);
         (bool ok, bytes memory ret) =
             HTS.call(abi.encodeWithSignature("associateToken(address,address)", address(this), token));
         int64 code = ok && ret.length >= 32 ? abi.decode(ret, (int64)) : int64(-1);
         if (code != HTS_SUCCESS && code != HTS_ALREADY_ASSOCIATED) revert AssociateFailed(code);
-        _allow(token);
+        _allow(token, cfg);
     }
 
-    /// @notice Allows a plain ERC-20 that needs no HTS association.
-    function allowToken(address token) external onlyOwner {
-        _allow(token);
+    /// @notice Allows a token that needs no HTS association, with `cfg`; needs the owner's PQ signature.
+    function allowToken(address token, TokenConfig calldata cfg, bytes calldata pqSig) external onlyOwner {
+        _checkPq(allowTokenDigest(token, cfg.fee, cfg.maxInPerTrade, cfg.dailyInLimit), pqSig);
+        _allow(token, cfg);
+    }
+
+    /// @notice Removes a token from the allowlist. No PQ signature: it only narrows what can be traded.
+    function disallowToken(address token) external onlyOwner {
+        tokenConfig[token].allowed = false;
+        emit TokenDisallowed(token);
     }
 
     // ---------------------------------------------------------------- views
@@ -297,7 +323,21 @@ contract Vault {
 
     /// @notice Whether `token` is in the allowlist.
     function isTokenAllowed(address token) external view returns (bool) {
-        return _allowed[token];
+        return tokenConfig[token].allowed;
+    }
+
+    /// @notice Amount of `token` (token units) the agent has sold today.
+    function tokenUsedToday(address token) external view returns (uint256) {
+        return tokenDailyUsed[token][block.timestamp / 1 days];
+    }
+
+    /// @notice Digest the owner signs to allow `token` with this config at the current nonce.
+    function allowTokenDigest(address token, uint24 fee, uint256 maxInPerTrade, uint256 dailyInLimit)
+        public
+        view
+        returns (bytes32)
+    {
+        return _digest(TAG_ALLOW_TOKEN, keccak256(abi.encode(token, fee, maxInPerTrade, dailyInLimit)));
     }
 
     /// @notice Digest the owner signs to approve proposal `id` at the current nonce.
@@ -337,9 +377,20 @@ contract Vault {
         pqNonce++;
     }
 
-    function _allow(address token) internal {
-        _allowed[token] = true;
-        emit TokenAllowed(token);
+    function _allow(address token, TokenConfig calldata cfg) internal {
+        tokenConfig[token] = TokenConfig({
+            allowed: true, fee: cfg.fee, maxInPerTrade: cfg.maxInPerTrade, dailyInLimit: cfg.dailyInLimit
+        });
+        emit TokenAllowed(token, cfg.fee, cfg.maxInPerTrade, cfg.dailyInLimit);
+    }
+
+    /// @dev Agent sell caps for a token on the input side, in token units; consumed on success.
+    function _consumeTokenCap(address token, uint256 amountIn, uint256 day) internal {
+        TokenConfig storage c = tokenConfig[token];
+        if (amountIn > c.maxInPerTrade) revert OverTokenTradeLimit(token, amountIn, c.maxInPerTrade);
+        uint256 wouldUse = tokenDailyUsed[token][day] + amountIn;
+        if (wouldUse > c.dailyInLimit) revert OverTokenDailyLimit(token, wouldUse, c.dailyInLimit);
+        tokenDailyUsed[token][day] = wouldUse;
     }
 
     /// @dev Checks pair shape, allowlist, minOut and deadline; returns the trade's HBAR value in tinybars.
@@ -350,7 +401,9 @@ contract Vault {
         bool hbarOut = t.tokenOut == address(0);
         if (hbarIn == hbarOut) revert UnsupportedPair();
         address token = hbarIn ? t.tokenOut : t.tokenIn;
-        if (!_allowed[token]) revert TokenNotAllowed(token);
+        TokenConfig storage c = tokenConfig[token];
+        if (!c.allowed) revert TokenNotAllowed(token);
+        if (t.fee != c.fee) revert WrongFee(t.fee, c.fee);
         if (t.minOut == 0) revert ZeroMinOut();
         if (block.timestamp > t.deadline) revert DeadlinePassed();
         value = hbarIn ? t.amountIn : t.minOut;
