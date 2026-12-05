@@ -1,4 +1,5 @@
 "use client";
+import { approveDigest } from "../ui/digest";
 import { formatDuration, formatUtc } from "../ui/format";
 import { tradeAssets, type ApiProposal, type DashboardState } from "../ui/state";
 import { Amount } from "./Amount";
@@ -90,7 +91,11 @@ function ProposalCard({
           o={o}
           label="Approve"
           summary={words}
-          digest={{ functionName: "approveDigest", args: [p.id] }}
+          digest={{
+            read: { functionName: "approveDigest", args: [p.id] },
+            // The trade shown on this card, not whatever the vault holds: they must agree.
+            expected: (ctx) => approveDigest(ctx, p.id, p.trade),
+          }}
           call={(sig) => ({ functionName: "approve", args: [p.id, sig!] })}
           disabled={
             expired

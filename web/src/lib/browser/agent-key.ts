@@ -3,7 +3,6 @@
  * from this site's /agent-public.json, labelled as such.
  */
 import { keccak256, type Address } from "viem";
-import { resolveAgent, sepoliaClient } from "../ens/read";
 import { fromBase64, isPqAlg, PQ_SIZES, type PqAlg } from "../pq";
 
 export type AgentKey = {
@@ -42,20 +41,10 @@ export function parseSiteKey(json: unknown): Omit<AgentKey, "source" | "note"> {
 
 export const SEPOLIA_RPC = process.env.NEXT_PUBLIC_SEPOLIA_RPC_URL || undefined;
 
-export async function loadAgentKey(name: string | null): Promise<AgentKey> {
-  let note = "ENS name not set";
-  if (name) {
-    try {
-      const p = await resolveAgent(name, { client: sepoliaClient(SEPOLIA_RPC) });
-      if (p.pqKey)
-        return { ...p.pqKey, source: "ens", address: p.addrHedera ?? p.addr60 ?? undefined };
-      note = p.resolver ? "ENS name has no pq-key record" : "ENS name not resolved";
-    } catch (e) {
-      note = `ENS lookup failed: ${(e instanceof Error ? e.message : String(e)).split("\n")[0].slice(0, 120)}`;
-    }
-  }
+/** The key this site serves at /agent-public.json (a fallback; the name's pq-key record is preferred). */
+export async function loadSiteKey(): Promise<{ alg: PqAlg; publicKey: Uint8Array }> {
   const res = await fetch("/agent-public.json", { headers: { accept: "application/json" } });
-  if (!res.ok)
-    throw new Error(`No key on ENS (${note}) and /agent-public.json returned HTTP ${res.status}`);
-  return { ...parseSiteKey(await res.json()), source: "site", note };
+  if (!res.ok) throw new Error(`/agent-public.json returned HTTP ${res.status}`);
+  const k = parseSiteKey(await res.json());
+  return { alg: k.alg, publicKey: k.publicKey };
 }

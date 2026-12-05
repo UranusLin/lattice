@@ -27,22 +27,32 @@ export type CheckedEntry = {
   linkNote?: string;
 };
 
+export type CheckOptions = {
+  /** The record that precedes the first entry (checking a tail of the log). */
+  anchor?: { seq: number; hash: `0x${string}` };
+  /**
+   * The entries are the whole log (the verify page): the first record must be the genesis record,
+   * and a log that starts anywhere else is a broken chain. Without it (the dashboard's window), a
+   * first record that is not genesis is labelled "window-start" and not counted either way.
+   */
+  requireGenesis?: boolean;
+};
+
 /**
  * Checks decoded entries in order. With no key every signature is "unverified".
- * When the first record is not the genesis record and no anchor is given (a tail window), that
- * record's link is "window-start" (not checked) and the rest are chained from it.
  * Undecodable entries cannot be checked; the record after one shows a broken link.
  */
 export function checkEntries(
   entries: EnvelopeEntry[],
   publicKey: Uint8Array | null,
-  anchor?: { seq: number; hash: `0x${string}` },
+  opts: CheckOptions = {},
 ): CheckedEntry[] {
+  const { anchor, requireGenesis = false } = opts;
   const decoded = entries.filter((e): e is EnvelopeEntry & { envelope: Envelope } => !!e.envelope);
   let checks: ChainCheck[];
   let windowStart = false;
   const first = decoded[0]?.envelope.r;
-  if (!anchor && first && first.seq !== 0) {
+  if (!anchor && !requireGenesis && first && first.seq !== 0) {
     windowStart = true;
     // Chain the rest from the first record we have.
     const rest = verifyChain(
@@ -85,7 +95,9 @@ export function checkEntries(
         linkNote =
           c.seq === 0
             ? "seq 0 must be the first record"
-            : "a record is missing before this one (seq gap)";
+            : entry === decoded[0] && !anchor
+              ? `the log starts at seq ${c.seq}, not 0: the earlier records are missing`
+              : "a record is missing before this one (seq gap)";
       else linkNote = "prev does not match the hash of the previous record";
     }
     return { entry, envelope: entry.envelope, hash: c.hash, sig, link, linkNote };
@@ -103,7 +115,7 @@ function safeHash(r: AgentRecord): `0x${string}` {
 // ---------------------------------------------------------------- rows
 
 export type RowAction =
-  "hold" | "rebalance" | "proposal" | "invalid" | "failed" | "pending" | "unreadable";
+  "hold" | "rebalance" | "proposal" | "deferred" | "invalid" | "failed" | "pending" | "unreadable";
 
 export type AmountRef = { asset: Asset; base: string };
 
@@ -230,6 +242,11 @@ export function buildRows(checked: CheckedEntry[]): LogRow[] {
       } else if (r.status === "invalid") {
         target.action = "invalid";
         target.reason = r.reason ?? target.reason;
+      } else if (r.status === "deferred") {
+        // Within limits but in cooldown: nothing was sent.
+        target.intended = target.action;
+        target.action = "deferred";
+        target.reason = r.reason ?? target.reason;
       }
       const parts = [target.decision!, c];
       target.sig = combineSig(parts);
@@ -266,6 +283,7 @@ export const ACTION_LABEL: Readonly<Record<RowAction, string>> = {
   proposal: "Proposal",
   invalid: "Invalid",
   failed: "Failed",
+  deferred: "Deferred (cooldown)",
   pending: "No outcome yet",
   unreadable: "Unreadable",
 };

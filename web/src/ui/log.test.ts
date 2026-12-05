@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { EnvelopeEntry } from "../agent/hcs-read";
 import { recordHash, signRecord, type AgentRecord } from "../lib/records";
-import { buildRows, checkEntries, logStats } from "./log";
+import { ACTION_LABEL, buildRows, checkEntries, logStats } from "./log";
 import {
   AGENT,
   holdDecision,
@@ -82,10 +82,18 @@ describe("checkEntries", () => {
     expect(logStats(checked).windowStart).toBe(true);
   });
 
+  it("on the whole log, a missing genesis is a broken chain", () => {
+    const envs = fourRecords();
+    const checked = checkEntries(toEntries(envs.slice(2)), key.publicKey, { requireGenesis: true });
+    expect(checked.map((c) => c.link)).toEqual(["broken", "intact"]);
+    expect(checked[0].linkNote).toMatch(/starts at seq 2, not 0/);
+    expect(logStats(checked)).toMatchObject({ chainBroken: 1, windowStart: false });
+  });
+
   it("an anchor makes the first record checkable", () => {
     const envs = fourRecords();
     const anchor = { seq: 1, hash: recordHash(envs[1].r) };
-    const checked = checkEntries(toEntries(envs.slice(2)), key.publicKey, anchor);
+    const checked = checkEntries(toEntries(envs.slice(2)), key.publicKey, { anchor });
     expect(checked.map((c) => c.link)).toEqual(["intact", "intact"]);
   });
 
@@ -150,6 +158,26 @@ describe("buildRows", () => {
     );
     expect(rows[0]).toMatchObject({ action: "failed", intended: "rebalance", reason: "Cooldown" });
     expect(rows[1]).toMatchObject({ action: "proposal", outcomeStatus: "proposed" });
+  });
+
+  it("a deferred outcome is its own neutral state", () => {
+    const a = signLog([rebalanceDecision(10)], key.secretKey);
+    const b = signLog(
+      [outcome(11, a.hashes[0], "deferred", { reason: "cooldown until 12" })],
+      key.secretKey,
+      1,
+      a.hashes[0],
+    );
+    const rows = buildRows(
+      checkEntries(toEntries([...a.envelopes, ...b.envelopes]), key.publicKey),
+    );
+    expect(rows[0]).toMatchObject({
+      action: "deferred",
+      intended: "rebalance",
+      reason: "cooldown until 12",
+      sig: "verified",
+    });
+    expect(ACTION_LABEL.deferred).toBe("Deferred (cooldown)");
   });
 
   it("a decision with no outcome is pending; a read failure outcome stands alone", () => {

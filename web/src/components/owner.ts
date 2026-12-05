@@ -13,11 +13,14 @@ export type OwnerCtx = {
   key: OwnerKeyState;
   keyMatch: KeyMatch;
   keyHash: Hex | null;
+  /** Set when owner actions must not run at all (e.g. the state shown is for another vault). */
+  blocked?: string | null;
   /** Re-read vault state and owner facts after an action. */
   refresh: () => void;
 };
 
 export function gateFor(o: OwnerCtx, needsPq: boolean): string | null {
+  if (o.blocked) return o.blocked;
   return ownerGate({
     wallet: o.wallet.status,
     account: o.wallet.account,

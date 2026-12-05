@@ -823,7 +823,8 @@ h3 {
   color: var(--alarm);
   border-color: rgba(255, 93, 85, 0.45);
 }
-.chip--pending {
+.chip--pending,
+.chip--deferred {
   border-style: dashed;
 }
 
@@ -1331,4 +1332,57 @@ h3 {
   .skeleton {
     animation: none;
   }
+}
+
+/* ------------------------------------------------------------ per-row on-chain comparisons */
+
+.checks {
+  width: 100%;
+  margin: 10px 0 8px;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.checks th,
+.checks td {
+  padding: 4px 8px 4px 0;
+  text-align: left;
+  vertical-align: top;
+  border-top: 1px solid var(--line);
+}
+.checks th {
+  font-weight: 500;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.checks td:last-child {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-variation-settings: "wdth" 87.5;
+  overflow-wrap: anywhere;
+}
+.checks td:first-child {
+  width: 22px;
+}
+@media (max-width: 760px) {
+  .checks th {
+    white-space: normal;
+  }
+}
+
+.tag--ens {
+  color: var(--accent);
+  border-color: rgba(255, 176, 46, 0.5);
+}
+.tag--alarm {
+  color: var(--alarm);
+  border-color: rgba(255, 93, 85, 0.45);
+}
+.sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.sources .tag {
+  margin-left: 0;
 }

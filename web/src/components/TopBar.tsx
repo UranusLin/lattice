@@ -4,7 +4,17 @@ import { LatticeMark } from "./Seal";
 
 export const AGENT_ENS_NAME = process.env.NEXT_PUBLIC_AGENT_ENS_NAME || null;
 
-export function TopBar({ current, right }: { current: "vault" | "verify"; right?: ReactNode }) {
+export function TopBar({
+  current,
+  right,
+  name,
+}: {
+  current: "vault" | "verify";
+  right?: ReactNode;
+  /** The agent name this page is about; defaults to the configured one. */
+  name?: string | null;
+}) {
+  const shown = name ?? AGENT_ENS_NAME;
   return (
     <header className="topbar">
       <div className="topbar__in">
@@ -14,7 +24,7 @@ export function TopBar({ current, right }: { current: "vault" | "verify"; right?
         </Link>
         <div className="topbar__name">
           <span className="label">Agent</span>
-          <span className="mono">{AGENT_ENS_NAME ?? "no ENS name configured"}</span>
+          <span className="mono">{shown ?? "no ENS name configured"}</span>
         </div>
         <span
           className="netbadge"

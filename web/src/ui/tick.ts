@@ -29,6 +29,7 @@ const OUTCOME_TITLE: Record<string, string> = {
   held: "The agent decided to hold.",
   invalid: "The agent's decision was invalid and nothing was sent.",
   failed: "The agent's action failed.",
+  deferred: "The trade is within limits but the cooldown has not elapsed. Nothing was sent.",
 };
 
 export function interpretTick(

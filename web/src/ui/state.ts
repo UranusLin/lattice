@@ -19,10 +19,25 @@ export type ApiProposal = {
   expiresAt: number;
 };
 
+/** Agent caps on selling a token, in the token's own units (vault `tokenConfig` + `tokenUsedToday`). */
+export type TokenCaps = {
+  token: Address;
+  allowed: boolean;
+  fee: number;
+  maxInPerTrade: bigint;
+  dailyInLimit: bigint;
+  usedToday: bigint;
+};
+
 export type DashboardState = {
   at: number;
   vault: {
     address: Address;
+    /** Present when the server reads them (newer /api/state). */
+    owner?: Address;
+    ownerPqKey?: Address;
+    pqNonce?: bigint;
+    usdcConfig?: TokenCaps;
     hbar: bigint;
     usdc: bigint;
     usdcToken: Address;
@@ -87,6 +102,10 @@ export function parseState(json: unknown): DashboardState {
     at: num(root.at, "at"),
     vault: {
       address: addr(v.address, "vault.address"),
+      ...(v.owner !== undefined ? { owner: addr(v.owner, "vault.owner") } : {}),
+      ...(v.ownerPqKey !== undefined ? { ownerPqKey: addr(v.ownerPqKey, "vault.ownerPqKey") } : {}),
+      ...(v.pqNonce !== undefined ? { pqNonce: big(v.pqNonce, "vault.pqNonce") } : {}),
+      ...(v.usdcConfig ? { usdcConfig: parseCaps(v.usdcConfig) } : {}),
       hbar: big(v.hbar, "vault.hbar"),
       usdc: big(v.usdc, "vault.usdc"),
       usdcToken: addr(v.usdcToken, "vault.usdcToken"),
@@ -144,6 +163,18 @@ export function parseState(json: unknown): DashboardState {
       usdcPerHbar: pool.usdcPerHbar == null ? null : big(pool.usdcPerHbar, "pool.usdcPerHbar"),
     },
     topicId: typeof root.topicId === "string" ? root.topicId : null,
+  };
+}
+
+function parseCaps(x: unknown): TokenCaps {
+  const c = o(x, "vault.usdcConfig");
+  return {
+    token: addr(c.token, "usdcConfig.token"),
+    allowed: c.allowed === true,
+    fee: num(c.fee, "usdcConfig.fee"),
+    maxInPerTrade: big(c.maxInPerTrade, "usdcConfig.maxInPerTrade"),
+    dailyInLimit: big(c.dailyInLimit, "usdcConfig.dailyInLimit"),
+    usedToday: big(c.usedToday, "usdcConfig.usedToday"),
   };
 }
 

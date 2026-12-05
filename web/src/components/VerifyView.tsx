@@ -3,21 +3,29 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { bytesToHex, keccak256 } from "viem";
 import { readEnvelopes } from "../agent/hcs-read";
-import { sepoliaClient, resolveAgent, type AgentProfile } from "../lib/ens/read";
+import { sepoliaClient, resolveAgent, type AgentRegistration } from "../lib/ens/read";
+import { verifyRegistration, type RegistrationCheck } from "../lib/ens/registration";
 import { SEPOLIA_EXPLORER } from "../lib/ens/contracts";
-import { hederaClient, MIRROR_URL, txEvidence } from "../lib/browser/chain";
+import { hederaClient, MIRROR_URL, topicExists, txEvidence } from "../lib/browser/chain";
 import { SEPOLIA_RPC } from "../lib/browser/agent-key";
 import { hashscan } from "../lib/chain/hedera";
-import { chainName, describePayment, explorerAddress, registryLink } from "../ui/ens-display";
+import {
+  chainName,
+  describePayment,
+  explorerAddress,
+  registrationFacts,
+  registryLink,
+} from "../ui/ens-display";
 import { formatUtc, shortHex } from "../ui/format";
 import type { LogRow } from "../ui/log";
 import {
-  allStepsOk,
+  allPassed,
   runVerify,
   summaryLine,
   type OnchainMatch,
   type Step,
   type VerifyDeps,
+  type VerifyProfile,
   type VerifyState,
 } from "../ui/verify";
 import { LogList } from "./DecisionLog";
@@ -28,6 +36,7 @@ import { AGENT_ENS_NAME, Footer, TopBar } from "./TopBar";
 const liveDeps: VerifyDeps = {
   resolve: (name) =>
     resolveAgent(name, { client: sepoliaClient(SEPOLIA_RPC), accountChainClient: hederaClient() }),
+  topicExists: (topicId) => topicExists(topicId),
   readLog: (topicId) =>
     readEnvelopes(topicId, { order: "asc", limit: 5000, maxPages: 300, baseUrl: MIRROR_URL }),
   txEvidence: (hash) => txEvidence(hash),
@@ -37,6 +46,16 @@ const STEP_SEAL: Record<Step["status"], SealState> = {
   pending: "pending",
   running: "running",
   ok: "verified",
+  partial: "unverified",
+  failed: "failed",
+  skipped: "skipped",
+};
+
+const STEP_TEXT: Record<Step["status"], string> = {
+  pending: "pending",
+  running: "running",
+  ok: "ok",
+  partial: "partly checked",
   failed: "failed",
   skipped: "skipped",
 };
@@ -149,11 +168,7 @@ function Report({ s }: { s: VerifyState }) {
                 <span className="pipeline__n">0{i + 1}</span>
                 <div className="stack" style={{ gap: 4 }}>
                   <div className="pipeline__title">{st.label}</div>
-                  <Seal
-                    state={STEP_SEAL[st.status]}
-                    label={st.status === "ok" ? "ok" : st.status}
-                    size={12}
-                  />
+                  <Seal state={STEP_SEAL[st.status]} label={STEP_TEXT[st.status]} size={12} />
                   {st.detail && <div className="fine">{st.detail}</div>}
                   <StepData id={st.id} s={s} />
                 </div>
@@ -230,8 +245,10 @@ function Outcome({ s }: { s: VerifyState }) {
 function Summary({ s }: { s: VerifyState }) {
   const sum = s.summary!;
   const keyed = !!s.profile?.pqKey;
-  // The verdict comes from the steps, so any failed step (sender, read error, revert) shows here too.
-  const allOk = allStepsOk(s);
+  // Green only when every step passed and at least one signed record verified. Nothing to check is
+  // not a pass.
+  const allOk = allPassed(s);
+  const anyFailed = s.steps.some((x) => x.status === "failed");
   return (
     <section className="summary reveal" aria-label="Summary">
       <div>
@@ -250,8 +267,8 @@ function Summary({ s }: { s: VerifyState }) {
       <div>
         <span className="label">Chain</span>
         <Seal
-          state={sum.chainIntact ? "verified" : "failed"}
-          label={sum.chainIntact ? "Intact" : "Broken"}
+          state={sum.chainIntact ? "verified" : sum.records === 0 ? "unverified" : "failed"}
+          label={sum.chainIntact ? "Intact" : sum.records === 0 ? "No records" : "Broken"}
           size={20}
           sweep={sum.chainIntact}
         />
@@ -265,9 +282,15 @@ function Summary({ s }: { s: VerifyState }) {
       </div>
       <div className="summary__line">
         <Seal
-          state={allOk ? "verified" : keyed ? "failed" : "unverified"}
+          state={allOk ? "verified" : anyFailed ? "failed" : "unverified"}
           hideLabel
-          label={allOk ? "all checks passed" : "some checks failed"}
+          label={
+            allOk
+              ? "all checks passed"
+              : anyFailed
+                ? "some checks failed"
+                : "not everything could be checked"
+          }
         />{" "}
         {summaryLine(sum, keyed)}.
       </div>
@@ -321,9 +344,13 @@ function StepData({ id, s }: { id: Step["id"]; s: VerifyState }) {
         <ul style={{ margin: "6px 0 0", paddingLeft: 16 }}>
           {ms.map((m) => (
             <li key={m.hcsSeq}>
-              <a className="ext" href={hashscan.tx(m.tx)} target="_blank" rel="noreferrer">
-                {shortHex(m.tx)}
-              </a>{" "}
+              {m.tx ? (
+                <a className="ext" href={hashscan.tx(m.tx)} target="_blank" rel="noreferrer">
+                  {shortHex(m.tx)}
+                </a>
+              ) : (
+                `HCS #${m.hcsSeq} (no transaction)`
+              )}{" "}
               {m.state}
             </li>
           ))}
@@ -334,41 +361,65 @@ function StepData({ id, s }: { id: Step["id"]; s: VerifyState }) {
   return null;
 }
 
+const MATCH_LABEL: Record<OnchainMatch["state"], string> = {
+  matched: "On-chain match",
+  "not-comparable": "Not comparable",
+  mismatch: "No match",
+  reverted: "Reverted, as recorded",
+  "not-found": "Transaction not found",
+  "missing-tx": "No transaction",
+  error: "Could not read",
+};
+
+const CHECK_SEAL: Record<OnchainMatch["checks"][number]["result"], SealState> = {
+  ok: "verified",
+  failed: "failed",
+  "n/a": "unverified",
+};
+
 function MatchView({ row, s }: { row: LogRow; s: VerifyState }) {
   const seq = row.outcome?.entry.sequenceNumber;
-  if (seq === undefined || !row.tx) return null;
+  if (seq === undefined) return null;
   const m: OnchainMatch | undefined = s.matches[seq];
-  if (!m) return <Seal state="running" label="Reading the vault transaction…" size={14} />;
-  const state: SealState =
-    m.state === "matched" ? "verified" : m.state === "reverted" ? "unverified" : "failed";
+  if (!m) {
+    if (!row.tx) return null;
+    return <Seal state="running" label="Reading the vault transaction…" size={14} />;
+  }
+  const good = m.state === "matched";
+  const neutral = m.state === "reverted" || m.state === "not-comparable";
   return (
-    <div
-      className={`notice${m.state === "matched" ? " notice--accent" : m.state === "reverted" ? "" : " notice--alarm"}`}
-    >
+    <div className={`notice${good ? " notice--accent" : neutral ? "" : " notice--alarm"}`}>
       <div className="row2" style={{ gap: 12 }}>
         <Seal
-          state={state}
-          label={
-            m.state === "matched"
-              ? "On-chain match"
-              : m.state === "reverted"
-                ? "Reverted"
-                : "No match"
-          }
+          state={good ? "verified" : neutral ? "unverified" : "failed"}
+          label={MATCH_LABEL[m.state]}
           size={14}
         />
         <span>{m.note}.</span>
       </div>
-      <div className="fine" style={{ marginTop: 6, display: "grid", gap: 2 }}>
+      <table className="checks">
+        <caption className="sr-only">What was compared</caption>
+        <tbody>
+          {m.checks.map((c, i) => (
+            <tr key={i}>
+              <td>
+                <Seal state={CHECK_SEAL[c.result]} hideLabel label={c.result} size={11} />
+              </td>
+              <th scope="row">{c.label}</th>
+              <td>{c.detail}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="fine" style={{ display: "grid", gap: 2 }}>
         {m.expected && (
           <span>
-            expected record hash <Hex value={m.expected} label="expected hash" />
+            decision hash <Hex value={m.expected} label="expected hash" />
           </span>
         )}
         {m.event && (
           <span>
-            {m.event.name} event recordHash <Hex value={m.event.recordHash} label="event hash" />{" "}
-            from contract{" "}
+            {m.event.name}.recordHash <Hex value={m.event.recordHash} label="event hash" /> from{" "}
             <a
               className="ext"
               href={hashscan.contract(m.event.address)}
@@ -377,20 +428,6 @@ function MatchView({ row, s }: { row: LogRow; s: VerifyState }) {
             >
               {shortHex(m.event.address)}
             </a>
-          </span>
-        )}
-        {m.evidence?.found && (
-          <span>
-            sent by {shortHex(m.evidence.from)}{" "}
-            {m.senderMatches === true ? (
-              "(the agent's address on ENS)"
-            ) : m.senderMatches === false ? (
-              <strong style={{ color: "var(--alarm)" }}>
-                (not the agent&apos;s address on ENS)
-              </strong>
-            ) : (
-              ""
-            )}
           </span>
         )}
       </div>
@@ -412,7 +449,7 @@ function Rec({ k, tag, children }: { k: string; tag?: string; children: ReactNod
 
 const none = <span className="muted">not set</span>;
 
-function Profile({ p }: { p: AgentProfile }) {
+function Profile({ p }: { p: VerifyProfile }) {
   return (
     <section className="panel profile" aria-labelledby="prof-h">
       <div className="panel__head">
@@ -480,27 +517,9 @@ function Profile({ p }: { p: AgentProfile }) {
             </span>
           ) : (
             <div className="stack" style={{ gap: 6 }}>
-              {p.registrations.map((r) => {
-                const link = registryLink(r.chainId, r.registry);
-                return (
-                  <div key={r.key}>
-                    <Seal
-                      state={r.verified ? "verified" : "failed"}
-                      label={r.verified ? "record set" : "record not set"}
-                      size={12}
-                    />{" "}
-                    agent #{r.agentId} in the ERC-8004 registry on {chainName(r.chainId)}{" "}
-                    {link && (
-                      <a className="ext fine" href={link} target="_blank" rel="noreferrer">
-                        {shortHex(r.registry ?? "")}
-                      </a>
-                    )}
-                    <div className="fine mono" style={{ overflowWrap: "anywhere" }}>
-                      {r.key}
-                    </div>
-                  </div>
-                );
-              })}
+              {p.registrations.map((r) => (
+                <RegistrationView key={r.key} name={p.name} r={r} />
+              ))}
             </div>
           )}
         </Rec>
@@ -578,6 +597,25 @@ function Profile({ p }: { p: AgentProfile }) {
             none
           )}
         </Rec>
+        <Rec k="agent-vault" tag="project-defined">
+          {p.vault ? (
+            <>
+              <span className="mono">
+                eip155:{String(p.vault.chainId)}:{shortHex(p.vault.address)}
+              </span>{" "}
+              <a
+                className="ext fine"
+                href={hashscan.contract(p.vault.address)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                HashScan
+              </a>
+            </>
+          ) : (
+            <span className="muted">not set: actions cannot be tied to a vault</span>
+          )}
+        </Rec>
         <Rec k="agent-log" tag="project-defined">
           {p.texts["agent-log"] ? <span className="mono">{p.texts["agent-log"]}</span> : none}
         </Rec>
@@ -592,9 +630,78 @@ function Profile({ p }: { p: AgentProfile }) {
         )}
       </dl>
       <p className="fine" style={{ margin: "14px 0 0" }}>
-        <span className="mono">pq-key[…]</span> and <span className="mono">agent-log</span> are keys
-        defined by this project, not ENSIPs.
+        <span className="mono">pq-key[…]</span>, <span className="mono">agent-log</span> and{" "}
+        <span className="mono">agent-vault</span> are keys defined by this project, not ENSIPs.
       </p>
     </section>
+  );
+}
+
+/** ENSIP-25 both ways: the name claims the registry entry, and the entry's file names the name. */
+function RegistrationView({ name, r }: { name: string; r: AgentRegistration }) {
+  const [check, setCheck] = useState<RegistrationCheck | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void verifyRegistration(
+      name,
+      { registry7930: r.registry7930, agentId: r.agentId },
+      { client: sepoliaClient(SEPOLIA_RPC), nameRecordValue: r.value },
+    ).then((c) => {
+      if (alive) setCheck(c);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [name, r.registry7930, r.agentId, r.value]);
+  const f = registrationFacts(r.nameRecordSet, check);
+  const link = registryLink(r.chainId, r.registry);
+  const label =
+    f.verdict === "verified"
+      ? "verified both ways"
+      : f.verdict === "checking"
+        ? "checking the registry"
+        : f.verdict === "not-set"
+          ? "not claimed by the name"
+          : "claimed by the name only";
+  return (
+    <div className="stack" style={{ gap: 4 }}>
+      <div>
+        agent #{r.agentId} in the ERC-8004 registry on {chainName(r.chainId)}{" "}
+        {link && (
+          <a className="ext fine" href={link} target="_blank" rel="noreferrer">
+            {shortHex(r.registry ?? "")}
+          </a>
+        )}
+      </div>
+      <Seal
+        state={
+          f.verdict === "verified"
+            ? "verified"
+            : f.verdict === "checking"
+              ? "running"
+              : "unverified"
+        }
+        label={label}
+        size={12}
+      />
+      <div className="fine">
+        name → registry: {f.nameToRegistry.text}
+        <br />
+        registry → name: {f.registryToName ? f.registryToName.text : "checking…"}
+        {check?.uri && /^https?:\/\//.test(check.uri) && (
+          <>
+            {" "}
+            (
+            <a className="ext" href={check.uri} target="_blank" rel="noreferrer noopener">
+              registration file
+            </a>
+            )
+          </>
+        )}
+      </div>
+      <div className="fine mono" style={{ overflowWrap: "anywhere" }}>
+        {r.key}
+      </div>
+    </div>
   );
 }

@@ -69,12 +69,21 @@ export const holdDecision = (ts: number): Draft => ({
   } as Json,
 });
 
+export const USDC = "0x0000000000000000000000000000000000001549";
+export const HBAR_ZERO = "0x0000000000000000000000000000000000000000";
+
+/**
+ * A rebalance decision. With `trade`, it carries `decision.trade` and `inputs.vault` (the newer
+ * record format); without, it looks like the older records that lack them.
+ */
 export const rebalanceDecision = (
   ts: number,
   mode: "rebalance" | "propose" = "rebalance",
+  newer?: { vault: string; amountIn?: string },
 ): Draft => ({
   kind: "decision",
   ts,
+  ...(newer ? { inputs: { vault: `eip155:296:${newer.vault}` } } : {}),
   decision: {
     action: "rebalance",
     sell: "HBAR",
@@ -84,6 +93,18 @@ export const rebalanceDecision = (
     rationale: "HBAR share above band.",
     confidence: "0.80",
     mode,
+    ...(newer
+      ? {
+          trade: {
+            tokenIn: HBAR_ZERO,
+            tokenOut: USDC,
+            fee: 3000,
+            amountIn: newer.amountIn ?? "100000000",
+            minOut: "1900000",
+            deadline: ts + 600,
+          },
+        }
+      : {}),
   } as Json,
 });
 

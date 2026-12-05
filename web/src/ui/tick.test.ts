@@ -39,6 +39,15 @@ describe("interpretTick", () => {
     });
     expect(v.title).toMatch(/needs your approval/);
   });
+  it("deferred is explained, not an error", () => {
+    const v = interpretTick(200, {
+      status: "done",
+      decision: { decision: { action: "rebalance" } },
+      outcome: { status: "deferred" },
+    });
+    expect(v).toMatchObject({ kind: "done", status: "deferred" });
+    expect(v.title).toMatch(/cooldown/);
+  });
   it("errors keep the server message", () => {
     expect(interpretTick(502, { status: "hcs_failed", message: "timeout" })).toMatchObject({
       kind: "error",

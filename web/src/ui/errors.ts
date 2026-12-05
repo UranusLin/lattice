@@ -8,6 +8,14 @@ import { formatAsset, formatUtc } from "./format";
 
 const hbar = (v: unknown) => `${formatAsset(BigInt(v as bigint), "HBAR").full} HBAR`;
 
+const USDC_TOKENS = new Set(["0x0000000000000000000000000000000000001549"]);
+/** Token amounts in words: USDC in USDC; any other token in base units (its decimals are unknown here). */
+function tokenAmount(token: unknown, v: unknown): string {
+  const t = String(token).toLowerCase();
+  if (USDC_TOKENS.has(t)) return `${formatAsset(BigInt(v as bigint), "USDC").full} USDC`;
+  return `${BigInt(v as bigint).toString()} base units`;
+}
+
 /** One sentence per vault error. Unknown names fall through to a generic sentence that keeps the name. */
 export function vaultErrorMessage(name: string, args: readonly unknown[] = []): string {
   switch (name) {
@@ -60,6 +68,18 @@ export function vaultErrorMessage(name: string, args: readonly unknown[] = []): 
       return "The vault rejected the post-quantum signature. The key you signed with is not the vault's owner key, or the digest changed (another owner action happened first).";
     case "AssociateFailed":
       return `Hedera refused the token association (code ${String(args[0] ?? "?")}).`;
+    case "WrongFee":
+      return args.length >= 2
+        ? `The trade uses pool fee ${String(args[0])}, but the vault pins this token to fee ${String(args[1])}.`
+        : "The trade uses a pool fee the vault does not allow for this token.";
+    case "OverTokenTradeLimit":
+      return args.length >= 3
+        ? `This trade sells ${tokenAmount(args[0], args[1])}; the agent may sell at most ${tokenAmount(args[0], args[2])} of it per trade.`
+        : "This trade sells more of the token than the per-trade limit allows.";
+    case "OverTokenDailyLimit":
+      return args.length >= 3
+        ? `Today's sales of the token would reach ${tokenAmount(args[0], args[1])}, above its daily limit of ${tokenAmount(args[0], args[2])}.`
+        : "This trade would exceed the token's daily limit.";
     case "TransferFailed":
       return "A transfer from the vault failed.";
     default:

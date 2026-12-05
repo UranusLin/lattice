@@ -22,6 +22,16 @@ describe("vaultErrorMessage", () => {
     for (const n of names)
       expect(vaultErrorMessage(n, [1n, 2n])).not.toMatch(/refused the call \(/);
   });
+  it("token limits speak in the token's units", () => {
+    const usdc = "0x0000000000000000000000000000000000001549";
+    expect(vaultErrorMessage("OverTokenTradeLimit", [usdc, 12_500_000n, 10_000_000n])).toBe(
+      "This trade sells 12.5 USDC; the agent may sell at most 10 USDC of it per trade.",
+    );
+    expect(vaultErrorMessage("OverTokenDailyLimit", [usdc, 31_000_000n, 30_000_000n])).toMatch(
+      /31 USDC.*30 USDC/,
+    );
+    expect(vaultErrorMessage("WrongFee", [500, 3000])).toMatch(/fee 500.*fee 3000/);
+  });
   it("keeps unknown names", () => {
     expect(vaultErrorMessage("Mystery")).toBe("The vault refused the call (Mystery).");
   });

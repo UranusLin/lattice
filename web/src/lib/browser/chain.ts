@@ -93,7 +93,18 @@ function argsToStrings(args: unknown): Record<string, string> {
   return out;
 }
 
-/** Receipt + decoded vault events (Executed / Proposed) for one EVM transaction hash. */
+type EventArgs = {
+  recordHash: Hex;
+  tokenIn?: Address;
+  tokenOut?: Address;
+  amountIn?: bigint;
+  trade?: { tokenIn: Address; tokenOut: Address; amountIn: bigint };
+};
+
+/**
+ * Receipt + every Executed / Proposed event in it, decoded with the vault ABI whichever contract
+ * emitted it (the caller checks the emitter against the vault the ENS name publishes).
+ */
 export async function txEvidence(hash: Hex): Promise<TxEvidence> {
   let receipt;
   try {
@@ -106,20 +117,33 @@ export async function txEvidence(hash: Hex): Promise<TxEvidence> {
   for (const log of receipt.logs) {
     try {
       const d = decodeEventLog({ abi: vaultAbi, data: log.data, topics: log.topics });
-      if (d.eventName === "Executed" || d.eventName === "Proposed") {
-        const args = d.args as { recordHash: Hex };
-        events.push({
-          name: d.eventName,
-          address: log.address,
-          recordHash: args.recordHash,
-          args: argsToStrings(d.args),
-        });
-      }
+      if (d.eventName !== "Executed" && d.eventName !== "Proposed") continue;
+      const args = d.args as EventArgs;
+      const t = d.eventName === "Executed" ? args : args.trade;
+      events.push({
+        name: d.eventName,
+        address: log.address,
+        recordHash: args.recordHash,
+        ...(t?.tokenIn && t.tokenOut && t.amountIn !== undefined
+          ? { trade: { tokenIn: t.tokenIn, tokenOut: t.tokenOut, amountIn: t.amountIn.toString() } }
+          : {}),
+        args: argsToStrings(d.args),
+      });
     } catch {
-      // not a vault event
+      // not an Executed / Proposed event
     }
   }
   return { found: true, status: receipt.status, from: receipt.from, to: receipt.to, events };
+}
+
+/** Whether an HCS topic exists (the mirror node answers 404 for one that does not). */
+export async function topicExists(topicId: string): Promise<boolean> {
+  const res = await fetch(`${MIRROR_URL}/api/v1/topics/${encodeURIComponent(topicId)}`, {
+    headers: { accept: "application/json" },
+  });
+  if (res.status === 404 || res.status === 400) return false;
+  if (!res.ok) throw new Error(`mirror node HTTP ${res.status} for topic ${topicId}`);
+  return true;
 }
 
 /** Why a transaction reverted, from the mirror node's `error_message`, in words. */

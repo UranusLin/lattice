@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useMemo } from "react";
-import type { Address } from "viem";
-import { useAgentKey } from "../hooks/useAgentKey";
+import { useSearchParams } from "next/navigation";
+import { useAgentConfig } from "../hooks/useAgentConfig";
 import { useDashboardState } from "../hooks/useDashboardState";
 import { useDecisionLog } from "../hooks/useDecisionLog";
 import { useKeyMatch } from "../hooks/useKeyMatch";
@@ -21,18 +21,23 @@ import { Seal } from "./Seal";
 import { AGENT_ENS_NAME, Footer, TopBar } from "./TopBar";
 import { WalletButton } from "./WalletButton";
 
-const ENV_VAULT = (process.env.NEXT_PUBLIC_VAULT_ADDRESS || null) as Address | null;
-const ENV_TOPIC = process.env.NEXT_PUBLIC_HCS_TOPIC_ID || null;
-
 export function Dashboard() {
   const now = useNow();
-  const state = useDashboardState();
-  const s = state.data;
-  const vault = ENV_VAULT ?? s?.vault.address ?? null;
-  const topicId = ENV_TOPIC ?? s?.topicId ?? null;
+  // One configured value: the agent's ENS name. Key, log topic and vault come from it.
+  const name = useSearchParams().get("name")?.trim().toLowerCase() || AGENT_ENS_NAME;
+  const cfg = useAgentConfig(name);
+  const c = cfg.config;
+  const vault = c?.vault?.value ?? null;
+  const topicId = c?.topicId?.value ?? null;
 
-  const agentKey = useAgentKey(AGENT_ENS_NAME);
-  const log = useDecisionLog(topicId, agentKey.key?.publicKey ?? null, !agentKey.loading);
+  const state = useDashboardState(vault, !cfg.loading);
+  const s = state.data;
+  // The server reads the vault it is configured with; if that is not the name's vault, say so and
+  // keep owner actions off (the proposals shown would belong to another vault).
+  const stateVault = s?.vault.address ?? null;
+  const vaultMismatch = !!(vault && stateVault && vault.toLowerCase() !== stateVault.toLowerCase());
+
+  const log = useDecisionLog(topicId, c?.key?.value.publicKey ?? null, !cfg.loading);
 
   const wallet = useWallet();
   const facts = useOwnerFacts(vault);
@@ -63,8 +68,11 @@ export function Dashboard() {
       keyMatch: match.match,
       keyHash: match.hash,
       refresh,
+      blocked: vaultMismatch
+        ? "The vault state shown is not for the vault this name publishes; owner actions are off."
+        : null,
     }),
-    [vault, wallet, facts.data, facts.error, key, match.match, match.hash, refresh],
+    [vault, wallet, facts.data, facts.error, key, match.match, match.hash, refresh, vaultMismatch],
   );
 
   const stats = log.data?.stats;
@@ -86,7 +94,7 @@ export function Dashboard() {
 
   return (
     <>
-      <TopBar current="vault" right={<WalletButton w={wallet} />} />
+      <TopBar current="vault" name={name} right={<WalletButton w={wallet} />} />
       <main id="main" className="shell">
         <section className="hero reveal" style={{ ["--i" as string]: 0 }}>
           <div>
@@ -137,8 +145,16 @@ export function Dashboard() {
 
         <div className="grid">
           <div className="col">
-            <VaultPanel s={s} error={state.error} now={now} owner={facts.data?.owner ?? null} />
-            <LogPanel log={log} k={agentKey} topicId={topicId} />
+            <VaultPanel
+              s={s}
+              error={state.error}
+              now={now}
+              owner={facts.data?.owner ?? null}
+              vault={c?.vault ?? null}
+              vaultMismatch={vaultMismatch}
+              loading={cfg.loading}
+            />
+            <LogPanel log={log} cfg={cfg} />
           </div>
           <aside className="col col--side" aria-label="Owner">
             <Proposals s={s} now={now} o={owner} />

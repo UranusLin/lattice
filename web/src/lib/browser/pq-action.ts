@@ -4,7 +4,9 @@
  * Hedera transaction, the ML-DSA signature is checked by the vault itself.
  */
 import { bytesToHex, hexToBytes, type Address, type Hex } from "viem";
+import { HEDERA_TESTNET_CHAIN_ID } from "../chain/hedera";
 import { vaultAbi } from "../chain/vault-abi";
+import type { DigestContext } from "../../ui/digest";
 import { sign, verify } from "../pq";
 import { hederaClient, revertReason } from "./chain";
 import type { OwnerKey } from "./key-crypto";
@@ -51,6 +53,41 @@ export async function readDigest(vault: Address, read: DigestRead): Promise<Hex>
   return hederaClient().readContract({ address: vault, abi: vaultAbi, ...read } as Parameters<
     ReturnType<typeof hederaClient>["readContract"]
   >[0]) as Promise<Hex>;
+}
+
+export class DigestMismatchError extends Error {
+  override name = "DigestMismatchError";
+  constructor(
+    readonly fromVault: Hex,
+    readonly fromPage: Hex,
+  ) {
+    super(
+      "The vault's digest does not match the action shown on this page, so nothing was signed. Reload the page; if it persists, do not approve.",
+    );
+  }
+}
+
+/**
+ * Reads the vault's digest and nonce, rebuilds the digest from what the page shows, and returns it
+ * only when the two agree. Retries once in case the nonce moved between the two reads.
+ */
+export async function readCheckedDigest(
+  vault: Address,
+  read: DigestRead,
+  expected: (ctx: DigestContext) => Hex,
+): Promise<{ digest: Hex; nonce: bigint }> {
+  const c = hederaClient();
+  let last: DigestMismatchError | null = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const [digest, nonce] = await Promise.all([
+      readDigest(vault, read),
+      c.readContract({ address: vault, abi: vaultAbi, functionName: "pqNonce" }) as Promise<bigint>,
+    ]);
+    const local = expected({ chainId: BigInt(HEDERA_TESTNET_CHAIN_ID), vault, nonce });
+    if (local.toLowerCase() === digest.toLowerCase()) return { digest, nonce };
+    last = new DigestMismatchError(digest, local);
+  }
+  throw last!;
 }
 
 export type SendResult = { hash: Hex; status: "success" | "reverted"; reason?: string | null };

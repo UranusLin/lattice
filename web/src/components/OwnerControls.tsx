@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { setPolicyDigest, unpauseDigest } from "../ui/digest";
 import { describeError } from "../ui/errors";
 import { formatUnits, parseAmount } from "../ui/format";
 import type { DashboardState } from "../ui/state";
@@ -26,7 +27,10 @@ export function OwnerControls({ s, o }: { s: DashboardState | null; o: OwnerCtx 
               o={o}
               label="Unpause"
               summary="Unpause the vault. The agent can trade and propose again within its limits."
-              digest={{ functionName: "unpauseDigest", args: [] }}
+              digest={{
+                read: { functionName: "unpauseDigest", args: [] },
+                expected: (ctx) => unpauseDigest(ctx),
+              }}
               call={(sig) => ({ functionName: "unpause", args: [sig!] })}
             />
           ) : (
@@ -128,7 +132,10 @@ function PolicyForm({ current, o }: { current: Policy; o: OwnerCtx }) {
               {policy.maxSlippageBps} bps, cooldown {policy.cooldown} s.
             </>
           }
-          digest={{ functionName: "setPolicyDigest", args: [policy] }}
+          digest={{
+            read: { functionName: "setPolicyDigest", args: [policy] },
+            expected: (ctx) => setPolicyDigest(ctx, policy!),
+          }}
           call={(sig) => ({ functionName: "setPolicy", args: [policy!, sig!] })}
         />
       )}

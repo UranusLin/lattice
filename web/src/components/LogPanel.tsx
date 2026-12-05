@@ -1,43 +1,15 @@
 "use client";
 import type { PollState } from "../hooks/usePoll";
-import type { AgentKeyState } from "../hooks/useAgentKey";
+import type { AgentConfigState } from "../hooks/useAgentConfig";
 import type { DecisionLog } from "../hooks/useDecisionLog";
 import { hashscan } from "../lib/chain/hedera";
 import { LogList } from "./DecisionLog";
-import { Seal } from "./Seal";
+import { SourceTag } from "./SourceTag";
 
-export function KeySource({ k }: { k: AgentKeyState }) {
-  if (k.loading) return <Seal state="running" label="Finding the agent's key…" size={14} />;
-  if (!k.key)
-    return <Seal state="failed" label="No agent key: signatures cannot be checked" size={14} />;
-  return k.key.source === "ens" ? (
-    <span className="fine">
-      <span
-        className="tag"
-        style={{ marginLeft: 0, color: "var(--accent)", borderColor: "rgba(255,176,46,.5)" }}
-      >
-        key from ENS
-      </span>
-    </span>
-  ) : (
-    <span className="fine" title={k.key.note}>
-      <span className="tag" style={{ marginLeft: 0 }}>
-        key from this site ({k.key.note ?? "ENS not resolved"})
-      </span>
-    </span>
-  );
-}
-
-export function LogPanel({
-  log,
-  k,
-  topicId,
-}: {
-  log: PollState<DecisionLog>;
-  k: AgentKeyState;
-  topicId: string | null;
-}) {
+export function LogPanel({ log, cfg }: { log: PollState<DecisionLog>; cfg: AgentConfigState }) {
   const d = log.data;
+  const c = cfg.config;
+  const topicId = c?.topicId?.value ?? null;
   return (
     <section className="panel reveal" aria-labelledby="log-h" style={{ ["--i" as string]: 3 }}>
       <div className="panel__head">
@@ -45,7 +17,12 @@ export function LogPanel({
           <span>02</span>Decision log
         </h2>
         <div className="row2" style={{ gap: 14 }}>
-          <KeySource k={k} />
+          {c && (
+            <span className="sources">
+              <SourceTag what="key" s={c.key} />
+              <SourceTag what="topic" s={c.topicId} />
+            </span>
+          )}
           {topicId && (
             <a className="ext fine" href={hashscan.topic(topicId)} target="_blank" rel="noreferrer">
               HCS topic {topicId}
@@ -57,21 +34,26 @@ export function LogPanel({
         Read from the Hedera mirror node and checked in this browser: each record&apos;s ML-DSA-65
         signature against the agent&apos;s public key, and each record&apos;s link to the one before
         it. Open a row to see the exact signed bytes.
-        {k.key?.source === "site"
-          ? " The key is served by this site, not read from ENS; the Verify page checks against the key on the name once it is published."
+        {c?.key?.source === "site"
+          ? " The key is served by this site, not read from ENS; the Verify page checks only against the key on the name."
           : ""}
       </p>
-      {!topicId ? (
-        <div className="empty">No HCS topic is configured, so there is no log to show.</div>
+      {cfg.loading ? (
+        <div className="loading" aria-busy="true">
+          Resolving {c?.name ?? "the agent's name"} on ENS…
+        </div>
+      ) : !topicId ? (
+        <div className="empty">
+          The name publishes no agent-log record and no site topic is configured, so there is no log
+          to show.
+        </div>
       ) : log.error && !d ? (
         <div className="errorbox" role="alert">
           The log could not be read from the mirror node: {log.error}
         </div>
       ) : !d ? (
         <div className="stack" aria-busy="true">
-          <span className="loading">
-            {k.loading ? "Finding the agent's public key…" : "Reading and verifying records…"}
-          </span>
+          <span className="loading">Reading and verifying records…</span>
         </div>
       ) : d.rows.length === 0 ? (
         <div className="empty">The agent has not written any records yet.</div>

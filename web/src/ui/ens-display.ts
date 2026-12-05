@@ -67,3 +67,67 @@ export function registryLink(chainId: bigint, registry: string | undefined): str
     ? `${c.explorer}/contract/${registry}`
     : `${c.explorer}/address/${registry}`;
 }
+
+// ---------------------------------------------------------------- ENSIP-25, both directions
+
+export type RegistrationFacts = {
+  /** "name → registry": the name's agent-registration record is set. */
+  nameToRegistry: { ok: boolean; text: string };
+  /** "registry → name": the registry entry's file names this ENS name. null while checking. */
+  registryToName: { ok: boolean; text: string } | null;
+  /** Green only when both directions hold. */
+  verdict: "verified" | "claimed-by-name" | "not-set" | "checking";
+  verdictText: string;
+};
+
+const REGISTRY_TEXT: Record<string, string> = {
+  ok: "the registration file names this ENS name",
+  "no-such-agent": "the registry has no such agent",
+  "file-unreachable": "the registration file could not be fetched",
+  "file-does-not-name-this-ens": "the registration file does not name this ENS name",
+  "unsupported-chain": "the registry is on a chain this page cannot read",
+  error: "the registry could not be read",
+};
+
+export function registrationFacts(
+  nameRecordSet: boolean,
+  check: { registry: string; detail?: string } | null,
+): RegistrationFacts {
+  const nameToRegistry = {
+    ok: nameRecordSet,
+    text: nameRecordSet ? "record set" : "record not set",
+  };
+  if (!check) {
+    return {
+      nameToRegistry,
+      registryToName: null,
+      verdict: nameRecordSet ? "checking" : "not-set",
+      verdictText: nameRecordSet
+        ? "checking the registry…"
+        : "the name does not claim this registration",
+    };
+  }
+  const ok = check.registry === "ok";
+  const text = `${REGISTRY_TEXT[check.registry] ?? check.registry}${!ok && check.detail ? ` (${check.detail})` : ""}`;
+  const registryToName = { ok, text };
+  if (nameRecordSet && ok)
+    return {
+      nameToRegistry,
+      registryToName,
+      verdict: "verified",
+      verdictText: "verified both ways",
+    };
+  if (nameRecordSet)
+    return {
+      nameToRegistry,
+      registryToName,
+      verdict: "claimed-by-name",
+      verdictText: `claimed by the name only: ${text}`,
+    };
+  return {
+    nameToRegistry,
+    registryToName,
+    verdict: "not-set",
+    verdictText: "the name does not claim this registration",
+  };
+}

@@ -64,6 +64,32 @@ describe("parseState", () => {
     expect(s.pool.usdcPerHbar).toBe(1960477n);
     expect(s.topicId).toBe("0.0.11740091");
   });
+  it("reads the newer owner and token-cap fields when present", () => {
+    const s = parseState({
+      ...sample,
+      vault: {
+        ...sample.vault,
+        owner: "0x120DCB368F6EFED49f13009E0B7B609A6b11Ce91",
+        ownerPqKey: "0x99cceF6f295f663a0Ea0E80810fEBC150aB5eF85",
+        pqNonce: "2",
+        usdcConfig: {
+          token: "0x0000000000000000000000000000000000001549",
+          allowed: true,
+          fee: 3000,
+          maxInPerTrade: "10000000",
+          dailyInLimit: "30000000",
+          usedToday: "500000",
+        },
+      },
+    });
+    expect(s.vault.pqNonce).toBe(2n);
+    expect(s.vault.usdcConfig).toMatchObject({
+      allowed: true,
+      maxInPerTrade: 10000000n,
+      usedToday: 500000n,
+    });
+    expect(parseState(sample).vault.usdcConfig).toBeUndefined();
+  });
   it("accepts a missing pool quote", () => {
     expect(
       parseState({ ...sample, pool: { fee: 3000, usdcPerHbar: null } }).pool.usdcPerHbar,

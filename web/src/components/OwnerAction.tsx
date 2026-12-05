@@ -4,7 +4,7 @@ import type { Hex } from "viem";
 import {
   PLAIN_CALL_GAS,
   PQ_CALL_GAS,
-  readDigest,
+  readCheckedDigest,
   sendVaultCall,
   signDigest,
   type DigestRead,
@@ -12,6 +12,7 @@ import {
 } from "../lib/browser/pq-action";
 import { hashscan } from "../lib/chain/hedera";
 import { describeError } from "../ui/errors";
+import type { DigestContext } from "../ui/digest";
 import { formatInt, shortHex } from "../ui/format";
 import { Hex as HexView } from "./Hex";
 import { gateFor, type OwnerCtx } from "./owner";
@@ -20,13 +21,13 @@ import { Seal, type SealState } from "./Seal";
 type Phase =
   | { k: "idle" }
   | { k: "reading" }
-  | { k: "review"; digest: Hex | null }
+  | { k: "review"; digest: Hex | null; nonce?: bigint }
   | { k: "working"; step: number; digest: Hex | null; hash?: Hex; note?: string }
   | { k: "done"; hash: Hex }
   | { k: "error"; message: string; hash?: Hex; atStep?: number };
 
 const PQ_STEPS = [
-  "Re-read the digest from the vault",
+  "Re-read the digest and check it against the action shown",
   "Sign it with your ML-DSA key (checked here first)",
   "Simulate the call",
   "Confirm in your wallet",
@@ -37,9 +38,13 @@ const PLAIN_STEPS = ["Simulate the call", "Confirm in your wallet", "Wait for He
 export const TWO_KEYS =
   "This needs two keys: your wallet signs the Hedera transaction (ECDSA), and your post-quantum key signs the vault's digest (ML-DSA), which the vault checks on-chain.";
 
+/** A PQ action's digest: how the vault computes it, and how this page rebuilds it from what it shows. */
+export type DigestSpec = { read: DigestRead; expected: (ctx: DigestContext) => Hex };
+
 /**
- * One owner action. With `digest`, the flow reads the vault's digest, shows it, signs it with the
- * ML-DSA key and sends `call(sig)` with 2.2M gas. Without, it only sends `call()` from the wallet.
+ * One owner action. With `digest`, the flow reads the vault's digest, rebuilds it in the browser from
+ * the values shown (refusing to sign if they differ), signs it with the ML-DSA key and sends
+ * `call(sig)` with 2.2M gas. Without, it only sends `call()` from the wallet.
  */
 export function OwnerAction({
   o,
@@ -56,7 +61,7 @@ export function OwnerAction({
   danger?: boolean;
   /** Plain words: what this does. Shown on review. */
   summary: ReactNode;
-  digest?: DigestRead;
+  digest?: DigestSpec;
   call: (sig: Hex | null) => VaultWrite;
   disabled?: string | null;
   onDone?: () => void;
@@ -73,9 +78,20 @@ export function OwnerAction({
     }
     setP({ k: "reading" });
     try {
-      setP({ k: "review", digest: await readDigest(o.vault!, digest!) });
+      const { digest: d, nonce } = await readCheckedDigest(
+        o.vault!,
+        digest!.read,
+        digest!.expected,
+      );
+      setP({ k: "review", digest: d, nonce });
     } catch (e) {
-      setP({ k: "error", message: `Could not read the digest: ${describeError(e)}` });
+      setP({
+        k: "error",
+        message:
+          e instanceof Error && e.name === "DigestMismatchError"
+            ? e.message
+            : `Could not read the digest: ${describeError(e)}`,
+      });
     }
   };
 
@@ -96,10 +112,14 @@ export function OwnerAction({
       let sig: Hex | null = null;
       if (needsPq) {
         at(0);
-        const fresh = await readDigest(o.vault, digest!);
+        const { digest: fresh, nonce } = await readCheckedDigest(
+          o.vault,
+          digest!.read,
+          digest!.expected,
+        );
         if (shown && fresh.toLowerCase() !== shown.toLowerCase()) {
           // Another owner action moved the nonce: show the new digest and ask again.
-          setP({ k: "review", digest: fresh });
+          setP({ k: "review", digest: fresh, nonce });
           return;
         }
         at(1);
@@ -169,9 +189,9 @@ export function OwnerAction({
               </div>
               {p.digest && <HexView value={p.digest} full label="digest" />}
               <div className="fine" style={{ marginTop: 4 }}>
-                The vault computes it from the action, this vault&apos;s address, chain 296 and its
-                replay nonce
-                {o.facts ? ` (${o.facts.pqNonce.toString()})` : ""}. Gas limit{" "}
+                Rebuilt in this browser from the action above, this vault&apos;s address, chain 296
+                and its replay nonce{p.nonce !== undefined ? ` (${p.nonce.toString()})` : ""}, and
+                checked against the vault&apos;s own digest: they match. Gas limit{" "}
                 {formatInt(PQ_CALL_GAS)}.
               </div>
             </div>
