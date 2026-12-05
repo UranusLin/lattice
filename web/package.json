@@ -9,7 +9,17 @@
     "lint": "eslint",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "next typegen && tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit",
+    "agent:keys": "tsx scripts/gen-keys.ts",
+    "agent:topic": "tsx scripts/hcs-create-topic.ts",
+    "agent:tick": "tsx scripts/agent-tick.ts",
+    "agent:read": "tsx scripts/agent-read-check.ts",
+    "agent:sync-abi": "tsx scripts/agent-sync-abi.ts",
+    "owner:keygen": "tsx scripts/owner-keygen.ts",
+    "deploy:pq": "tsx scripts/deploy-pq.ts",
+    "deploy:keystore": "tsx scripts/deploy-keystore.ts",
+    "deploy:vault": "tsx scripts/deploy-vault.ts",
+    "smoke:vault": "tsx scripts/smoke-vault.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
