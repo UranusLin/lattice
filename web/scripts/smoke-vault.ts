@@ -15,7 +15,7 @@
  * cooldown (the cooldown check runs before the token cap). Results go to web/deployments/hedera-testnet-smoke.json;
  * results of earlier runs (other vaults) are kept under `previousRuns`.
  *
- *   pnpm tsx scripts/smoke-vault.ts [--send-refused] [--only a,b,c,d,e,f,g,h]
+ *   pnpm tsx scripts/smoke-vault.ts [--send-refused] [--propose-only] [--only a,b,c,d,e,f,g,h]
  * Env: DEPLOYER_PRIVATE_KEY, AGENT_ECDSA_PRIVATE_KEY, HEDERA_RPC_URL, PQ_LEVEL.
  */
 import { existsSync, readFileSync } from "node:fs";
@@ -269,6 +269,8 @@ async function main(): Promise<void> {
     proposalId = result as bigint;
     if ((await read<bigint>("proposalCount")) !== proposalId)
       throw new Error("proposal id mismatch");
+    // --propose-only leaves the proposal pending so the owner can approve it from the site.
+    if (args.flags.has("propose-only")) return `proposal ${proposalId} left pending`;
     const digest = await read<Hex>("approveDigest", [proposalId]);
     const sig = ownerSign(ownerKey, digest);
     const before = await usdcOf(vault);

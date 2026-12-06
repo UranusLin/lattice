@@ -3,14 +3,21 @@
  * call from the owner's wallet. Two keys, two signatures: the wallet's ECDSA signature authorises the
  * Hedera transaction, the ML-DSA signature is checked by the vault itself.
  */
-import { bytesToHex, hexToBytes, type Address, type Hex } from "viem";
+import {
+  bytesToHex,
+  encodeFunctionData,
+  hexToBytes,
+  numberToHex,
+  type Address,
+  type Hex,
+} from "viem";
 import { HEDERA_TESTNET_CHAIN_ID } from "../chain/hedera";
 import { vaultAbi } from "../chain/vault-abi";
 import type { DigestContext } from "../../ui/digest";
 import { sign, verify } from "../pq";
 import { hederaClient, revertReason } from "./chain";
 import type { OwnerKey } from "./key-crypto";
-import { walletClient, type Eip1193 } from "./wallet";
+import { currentChainId, type Eip1193 } from "./wallet";
 
 /** Measured use of approve with the ML-DSA-65 verifier is about 1.6M gas. */
 export const PQ_CALL_GAS = 2_200_000n;
@@ -116,10 +123,20 @@ export async function sendVaultCall(args: {
   } as const;
   await pub.simulateContract(base as Parameters<typeof pub.simulateContract>[0]);
   args.onSimulated?.();
-  const wallet = walletClient(args.provider, args.account);
-  const hash = await wallet.writeContract({ ...base, chain: wallet.chain } as Parameters<
-    typeof wallet.writeContract
-  >[0]);
+  // Sent straight through the provider: viem's sendTransaction retries a refused request as
+  // `wallet_sendTransaction`, and the wallet's answer to that hides the real reason.
+  const chainId = await currentChainId(args.provider);
+  if (chainId !== HEDERA_TESTNET_CHAIN_ID)
+    throw new Error("The wallet is not on Hedera testnet. Switch network and try again.");
+  const data = encodeFunctionData({
+    abi: vaultAbi,
+    functionName: args.call.functionName,
+    args: args.call.args,
+  } as Parameters<typeof encodeFunctionData>[0]);
+  const hash = (await args.provider.request({
+    method: "eth_sendTransaction",
+    params: [{ from: args.account, to: args.vault, data, gas: numberToHex(args.gas) }],
+  })) as Hex;
   args.onSent?.(hash);
   const receipt = await pub.waitForTransactionReceipt({
     hash,
